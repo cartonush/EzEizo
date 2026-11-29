@@ -12,7 +12,7 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <link rel="stylesheet" href="../styles.css?v=1.9.30">
-  <link rel="stylesheet" href="styles.css?v=1.9.49">
+  <link rel="stylesheet" href="styles.css?v=1.9.51">
   <link rel="stylesheet" href="../keys/styles.css?v=1.9.18">
 </head>
 <body>
@@ -24,7 +24,7 @@
         <h1>גף אוויוניקה קרב</h1>
         <p class="header-subtitle">משתמש מחובר: <span id="connected-user">—</span></p>
       </div>
-      <span class="version-pill">v1.9.48</span>
+      <span class="version-pill">v1.9.51</span>
       <div id="manager-controls" class="header-actions">
         <button id="manager-back" class="secondary-button" type="button" hidden>→ חזרה</button>
         <a id="key-back-link" class="secondary-button" href="#keys/open" aria-label="חזרה להטענות" hidden>→ חזרה</a>
@@ -58,6 +58,7 @@
           <a href="#duties" class="manager-home-tile"><strong>מגתי״ם ונהגים</strong><span>שיבוץ תורנויות לפי יום ותפקיד</span></a>
           <a href="#work-status" class="manager-home-tile"><strong>סטטוס תקלות</strong><span>תחילת עבודה, מהלך עבודה וסיום עבודה</span></a>
           <a href="#permit-tracking" class="manager-home-tile"><strong>מעקב אישורים והיתרים</strong><span>מטוסים עם אישור או היתר בתקלות ובהטענות מפתחות</span></a>
+          <a href="#aircraft-identity" class="manager-home-tile"><strong>ת״ז מטוסים</strong><span>פרטי תצורה וציוד לפי מטוס</span></a>
           <a href="#magat-reports" class="manager-home-tile"><strong>דוחות מג״ת</strong><span>סיכום תקלות יומי להדפסה</span></a>
           <a href="#management" class="manager-home-tile" data-full-manager><strong>ניהול</strong><span>משתמשים, הפקת דוחות ועדכון קבועים לפי מטוס</span></a>
         </div>
@@ -75,7 +76,11 @@
       <div id="view-duties" data-manager-view="duties" hidden><section class="card"><div class="section-heading"><div><p class="section-kicker">צוות</p><h2>מגתי״ם ונהגים</h2></div></div><div class="duties-toolbar"><button type="button" class="secondary-button" id="duties-prev">שבוע קודם</button><strong id="duties-week-label"></strong><button type="button" class="secondary-button" id="duties-next">שבוע הבא</button><button type="button" class="secondary-button" id="duties-today">השבוע</button></div><p id="duties-status" role="status" aria-live="polite"></p><div class="duties-scroll" id="duties-grid"></div></section></div>
       <div id="view-work-status" data-manager-view="work-status" hidden><section class="card work-status-page"><div class="section-heading"><div><p class="section-kicker">מעקב תקלות</p><h2>סטטוס תקלות</h2></div><button id="refresh-work-status" type="button" class="secondary-button">רענן</button></div><p id="work-status-date" class="section-note"></p><p id="work-status-refresh-message" class="copy-status" role="status" aria-live="polite"></p><div id="work-status-board" class="work-status-board" aria-live="polite"></div></section></div>
       <div id="view-permit-tracking" data-manager-view="permit-tracking" hidden><section class="card"><div class="section-heading"><div><p class="section-kicker">מעקב מטוסים</p><h2>מעקב אישורים והיתרים</h2></div></div><p class="section-note">רשומות מתקלות ומהיסטוריית הטענות. הרשומות מתעדכנות אוטומטית.</p><div id="permit-tracking-table" class="table-wrap"></div></section></div>
-      <div id="view-magat-reports" data-manager-view="magat-reports" hidden><section class="card"><div class="section-heading"><div><p class="section-kicker">דוחות מג״ת</p><h2>סיום יום</h2></div></div><div class="daily-report-controls"><label class="input-field">תאריך הדוח<input id="daily-report-date" type="date"></label><button id="daily-report-print" class="primary-button" type="button">הפקה / הדפסה ל־PDF</button></div><p id="daily-report-status" class="section-note" role="status"></p><div id="daily-report-preview"></div></section></div>
+      <div id="view-aircraft-identity" data-manager-view="aircraft-identity" hidden><section class="card"><div class="section-heading"><div><p class="section-kicker">מידע מטוסים</p><h2>ת״ז מטוסים</h2></div><button id="aircraft-identity-add" class="primary-button" type="button">+ הוסף שורת מטוס</button></div><p class="section-note">מטיס יכול לערוך ולשמור. למג״ת יש גישה לצפייה בלבד.</p><p id="aircraft-identity-status" class="copy-status" role="status" aria-live="polite"></p><div id="aircraft-identity-table" class="aircraft-identity-scroll"></div></section></div>
+      <div id="view-magat-reports" data-manager-view="magat-reports" hidden>
+        <section class="card"><div class="section-heading"><div><p class="section-kicker">דוחות מג״ת</p><h2>סיום יום</h2></div></div><div class="daily-report-controls"><label class="input-field">תאריך הדוח<input id="daily-report-date" type="date"></label><button id="daily-report-print" class="primary-button" type="button">הפקה / הדפסה ל־PDF</button></div><p id="daily-report-status" class="section-note" role="status"></p><div id="daily-report-preview"></div></section>
+        <section class="card"><div class="section-heading"><div><p class="section-kicker">דוחות מג״ת</p><h2>סוף יום כלים</h2></div></div><div class="daily-report-controls"><label class="input-field">תאריך הדוח<input id="daily-tools-date" type="date"></label><button id="daily-tools-print" class="primary-button" type="button">הפקה / הדפסה ל־PDF</button></div><p id="daily-tools-status" class="section-note" role="status"></p><div id="daily-tools-preview"></div></section>
+      </div>
       <nav id="fault-nav" class="review-tabs fault-nav" aria-label="דפי תקלות" hidden>
         <a href="#new" data-fault-link="new">פתיחת תקלה</a><a href="#open" data-fault-link="open">כל התקלות</a><a href="#pending" data-fault-link="pending">לסגירה</a><a href="#history" data-fault-link="history">היסטוריה</a>
       </nav>
@@ -356,6 +361,10 @@
             <label class="input-field">סוג שירות<select name="serviceType"><option value="חובה">חובה</option><option value="קבע">קבע</option></select></label>
             <label class="input-field">דרגה<select name="rank"></select></label>
             <label class="input-field">רישיון<select name="license"><option>אין</option><option>אוטומטי</option><option>ידני</option></select></label>
+            <label class="input-field range-date-field">תאריך מטווחים אחרון<input name="lastRangeDate" type="date"></label>
+            <label class="input-field">מלווה גרירה<select name="towEscort"><option value="">לא הוגדר</option><option>כן</option><option>לא</option></select></label>
+            <label class="input-field">טרקטור<select name="tractor"><option value="">לא הוגדר</option><option>כן</option><option>לא</option></select></label>
+            <label class="input-field">יא״א אחרון<input name="lastYaaDate" type="date"></label>
             <label class="input-field">דואר אלקטרוני<input name="email" type="email" required autocomplete="off"></label>
             <label class="input-field">סיסמה ראשונית · 8 ספרות<input name="password" type="password" inputmode="numeric" pattern="[0-9]{8}" required minlength="8" maxlength="8" autocomplete="new-password"></label>
             <button class="primary-button" type="submit">צור משתמש טכנאי</button>
@@ -366,6 +375,6 @@
       <div id="view-components" data-manager-view="components" hidden><section class="card"><div class="section-heading"><div><p class="section-kicker">ניהול</p><h2>מכלולים</h2></div></div><form id="component-form" class="directory-form manager-grid"><label class="input-field">שם מכלול<input name="name" required maxlength="80"></label><label class="input-field">מערכת<select name="systemId" required></select></label><button class="primary-button" type="submit">הוסף מכלול</button></form><p id="component-status" class="copy-status" role="status"></p><div class="table-wrap"><table class="directory-table"><thead><tr><th>מכלול</th><th>מערכת</th><th>פעולות</th></tr></thead><tbody id="components-table"></tbody></table></div></section></div>
     </main>
   </div>
-  <script type="module" src="app.js?v=1.9.49"></script>
+  <script type="module" src="app.js?v=1.9.51"></script>
 </body>
 </html>
