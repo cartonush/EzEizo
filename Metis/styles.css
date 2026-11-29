@@ -106,6 +106,8 @@
 .technician-profile-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px; }
 .technician-profile-fields input, .technician-profile-fields select, .technician-profile-name-fields input { box-sizing: border-box; width: 100%; min-width: 0; max-width: none; min-height: 42px; }
 .technician-profile-card > .secondary-button { justify-self: start; }
+.technician-profile-fields .range-date-warning { padding: 8px; border-radius: 9px; background: #fff0d4; }
+.technician-profile-fields .range-date-overdue { padding: 8px; border-radius: 9px; background: #fde1e1; }
 .directory-table .secondary-button { white-space: nowrap; }
 .directory-table:has(#systems-table), .directory-table:has(#components-table) { table-layout: fixed; }
 .directory-table:has(#systems-table) th:last-child, .directory-table:has(#components-table) th:last-child { width: 110px; }
@@ -144,7 +146,7 @@
 @media (max-width: 460px) { .directory-table:has(#systems-table) tr { grid-template-columns: minmax(0, 1fr); } }
 .attendance-group + .attendance-group { margin-top: 22px; padding-top: 18px; border-top: 2px solid #d9e5ea; }
 .attendance-group h3 { margin: 0 0 10px; color: #173b5d; font-size: 16px; }
-.attendance-table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: separate; border-spacing: 0 5px; direction: rtl; }
+.attendance-table { width: 100%; min-width: 1320px; table-layout: fixed; border-collapse: separate; border-spacing: 0 5px; direction: rtl; }
 .attendance-table th { width: auto; padding: 7px 8px; text-align: right; }
 .attendance-table td { padding: 10px 8px; border: 0; text-align: right; overflow-wrap: anywhere; }
 .attendance-table tr td:first-child { border-radius: 0 9px 9px 0; }
@@ -179,6 +181,17 @@
 .daily-report-entry h3, .daily-report-entry p { margin: 2px 0; }
 .daily-report-notes-label { font-weight: 800; }
 .daily-report-notes-space { min-height: 48px; border-bottom: 1px solid #8ea0aa; }
+.aircraft-identity-scroll { max-width: 100%; overflow: auto; }
+.aircraft-identity-table, .daily-tools-table { width: 100%; min-width: 2100px; border-collapse: collapse; direction: rtl; }
+.aircraft-identity-table th, .aircraft-identity-table td, .daily-tools-table th, .daily-tools-table td { padding: 7px; border: 1px solid #d5e1e7; text-align: right; vertical-align: top; }
+.aircraft-identity-table th, .daily-tools-table th { position: sticky; top: 0; z-index: 1; background: #e7f0f5; color: #173b5d; }
+.aircraft-identity-table input { box-sizing: border-box; width: 125px; min-height: 38px; padding: 6px; border: 1px solid #bfd0d9; border-radius: 7px; font: inherit; }
+.aircraft-identity-table input[readonly] { background: #f3f7f9; color: #465b68; }
+.aircraft-identity-table td:last-child { min-width: 130px; white-space: nowrap; }
+.aircraft-identity-table td:last-child button + button { margin-inline-start: 5px; }
+.daily-tools-table { min-width: 1100px; }
+.range-date-field.range-date-warning { padding: 8px; border-radius: 9px; background: #fff0d4; }
+.range-date-field.range-date-overdue { padding: 8px; border-radius: 9px; background: #fde1e1; }
 @media (max-width: 620px) {
   .attendance-table { min-width: 0; }
   .attendance-table thead { display: none; }

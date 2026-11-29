@@ -1,5 +1,5 @@
 import "../sheet-data.js?v=1.7.6";
-import { gate, revealApp, watchIssues, refreshManagerIssues, watchKeyLoads, watchAccounts, setAttendanceStatus, createIssue, createAssignedIssues, createManualIssue, createTechnician, setTechnicianPersonalNumber, updateAccountProfile, resetUserPassword, updateOpenIssueDefinition, setTechnicianActive, deleteTechnicianPermanently, assignIssue, appendIssueManagerNote, cancelIssueDispatch } from "../firebase-sync.js?v=1.9.48";
+import { gate, revealApp, watchIssues, refreshManagerIssues, watchKeyLoads, watchAccounts, watchAircraftIdentities, createAircraftIdentity, updateAircraftIdentity, deleteAircraftIdentity, setAttendanceStatus, createIssue, createAssignedIssues, createManualIssue, createTechnician, setTechnicianPersonalNumber, updateAccountProfile, resetUserPassword, updateOpenIssueDefinition, setTechnicianActive, deleteTechnicianPermanently, assignIssue, appendIssueManagerNote, cancelIssueDispatch } from "../firebase-sync.js?v=1.9.51";
 import { SQUADRONS, SYSTEMS, COMPONENTS_BY_SYSTEM, WORKSHOPS, EW_SYSTEMS, validateCatalogSelection } from "./catalog.js?v=1.9.0";
 import { initCatalogAdmin } from "./catalog-admin.js?v=1.9.33";
 import { initCatalogView } from "./catalog-view.js?v=1.9.33";
@@ -15,7 +15,7 @@ import { issueWorkStage, renderWorkStatus } from "./work-status.js?v=1.9.47";
 import { makeSquadronEmblem } from "../squadron-emblems.js?v=1.9.19";
 import { enhanceManagerPickers, enhanceSelectPicker } from "./search-pickers.js?v=1.9.43";
 import { initToolAdmin } from "./tool-admin.js?v=1.9.33";
-import { initMagatPages, updateMagatPageData } from "./magat-pages.js?v=1.9.49";
+import { initMagatPages, updateMagatPageData } from "./magat-pages.js?v=1.9.51";
 
 const managerUser = await gate("operations");
 const fullManager = managerUser.isFullManager;
@@ -43,6 +43,8 @@ let cloudIssues = [];
 let latestServerIssues = [];
 const recentIssues = new Map();
 let cloudKeyLoads = [];
+let aircraftIdentityRows = [];
+const aircraftIdentityFields = [["aircraftNumber", "מספר מטוס"], ["avionicsBlock", "בלוק אוויוני"], ["location", "מיקום"], ["shachInstalled", "שחק מותקן"], ["dnp", "DNP"], ["ewSuit", "חליפת ל״א"], ["aviron", "אבירון"], ["lru6", "LRU6"], ["graniteAssembly", "מכלול גרניט"], ["hb1", "HB1"], ["smInstalled", "SM מותקן"], ["israelRoutes", "נתיבי ישראל"], ["rubidion", "רובידיון"], ["opps", "OPPS"], ["secondString", "חוט השני"], ["redRadio", "רדיו אדום"], ["icp", "ICP"], ["cru", "CRU"], ["aircraft", "מטוס"]];
 let technicians = [];
 let assignableUsers = [];
 let directoryAccounts = [];
@@ -613,13 +615,13 @@ let previousIssueRoute = "";
 function showManagerView() {
   const requested = window.location.hash.slice(1);
   if (!fullManager && ["management", "print-files", "tool-admin", "technicians", "users", "systems", "components", "reports", "aircraft-constants"].includes(requested)) { location.replace("#home"); return; }
-  const selected = requested === "keys" || requested.startsWith("keys/") ? "keys" : requested === "closed" || requested === "in-progress" ? "open" : requested === "technicians" ? "users" : ["home", "catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "management", "print-files", "tool-admin", "reports", "aircraft-constants", "new", "open", "pending", "history", "users", "systems", "components"].includes(requested) ? requested : "home";
+  const selected = requested === "keys" || requested.startsWith("keys/") ? "keys" : requested === "closed" || requested === "in-progress" ? "open" : requested === "technicians" ? "users" : ["home", "catalog", "attendance", "duties", "work-status", "permit-tracking", "aircraft-identity", "magat-reports", "management", "print-files", "tool-admin", "reports", "aircraft-constants", "new", "open", "pending", "history", "users", "systems", "components"].includes(requested) ? requested : "home";
   if (requested === "closed") document.querySelector("#fault-mode").value = "closed";
   if (selected === "open" && requested !== "closed" && (previousIssueRoute !== requested || previousManagerView !== "open")) document.querySelector("#fault-mode").value = "open-all";
   if (selected === "open") previousIssueRoute = requested;
   previousManagerView = selected;
   document.querySelector("#closed-review-filters").hidden = !["closed"].includes(document.querySelector("#fault-mode").value);
-  document.querySelector("#manager-back").hidden = !["catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "users", "systems", "components", "reports", "aircraft-constants", "print-files", "tool-admin"].includes(selected);
+  document.querySelector("#manager-back").hidden = !["catalog", "attendance", "duties", "work-status", "permit-tracking", "aircraft-identity", "magat-reports", "users", "systems", "components", "reports", "aircraft-constants", "print-files", "tool-admin"].includes(selected);
   document.querySelectorAll("[data-open-stage]").forEach((link) => { if (link.dataset.openStage === (requested === "in-progress" ? "progress" : "start")) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current"); });
   document.querySelector("#issued-title").textContent = requested === "in-progress" ? "תקלות בתהליך" : "כל התקלות";
   document.querySelector("#reset-draft").hidden = requested !== "new" && requested !== "keys/create";
@@ -636,7 +638,7 @@ function showManagerView() {
   if (selected === "keys" && !keyPagesStarted) { keyPagesStarted = true; initKeyPages({ user: managerUser, embedded: true }); }
   if (selected !== "new") renderIssueLists();
 }
-document.querySelector("#manager-back").addEventListener("click", () => { if (fullManager && location.hash === "#aircraft-constants" && closeConstantsEditor()) return; location.hash = !fullManager || ["#catalog", "#attendance", "#duties", "#work-status", "#permit-tracking", "#magat-reports"].includes(location.hash) ? "home" : "management"; });
+document.querySelector("#manager-back").addEventListener("click", () => { if (fullManager && location.hash === "#aircraft-constants" && closeConstantsEditor()) return; location.hash = !fullManager || ["#catalog", "#attendance", "#duties", "#work-status", "#permit-tracking", "#aircraft-identity", "#magat-reports"].includes(location.hash) ? "home" : "management"; });
 window.addEventListener("hashchange", showManagerView);
 function resetFaultDraft() {
   draft = EzEizoData.normalizeSheet(EzEizoData.defaultSheet);
@@ -834,9 +836,10 @@ function renderDirectory() {
   document.querySelector("#directory-editor-title").textContent = `פרטי טכנאי · ${person.name || person.personalNumber || "משתמש"}`;
   const profile = {}, card = document.createElement("article"); card.className = "technician-profile-card";
   const parts = (person.name || "").trim().split(/\s+/);
-  const makeField = (label, key, value, values = null) => {
+  const makeField = (label, key, value, values = null, type = "text") => {
     const wrapper = document.createElement("label"); wrapper.className = "input-field"; wrapper.append(document.createTextNode(label));
     const input = document.createElement(values ? "select" : "input"); input.setAttribute("aria-label", `${label} · ${person.name || person.uid}`);
+    if (!values) input.type = type;
     if (values) {
       input.append(new Option(`בחר ${label}`, ""), ...values.map((item) => new Option(key === "workStage" ? `שלב ${item}` : item, item)));
       if (value && !values.includes(value)) input.append(new Option(`${value} · ערך קודם`, value));
@@ -866,6 +869,21 @@ function renderDirectory() {
     rankSelect.value = current;
   });
   fields.append(rankField, makeField("רישיון", "license", person.license || "אין", LICENSES));
+  const rangeDateField = makeField("תאריך מטווחים אחרון", "lastRangeDate", person.lastRangeDate || "", null, "date");
+  const refreshRangeDateColor = () => {
+    rangeDateField.classList.remove("range-date-warning", "range-date-overdue");
+    if (!profile.lastRangeDate.value) return;
+    const [year, month, day] = profile.lastRangeDate.value.split("-").map(Number), lastRange = new Date(year, month - 1, day);
+    const addCalendarMonths = (date, count) => {
+      const shifted = new Date(date), dayOfMonth = shifted.getDate(); shifted.setDate(1); shifted.setMonth(shifted.getMonth() + count);
+      shifted.setDate(Math.min(dayOfMonth, new Date(shifted.getFullYear(), shifted.getMonth() + 1, 0).getDate())); return shifted;
+    };
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    if (today >= addCalendarMonths(lastRange, 6)) rangeDateField.classList.add("range-date-overdue");
+    else if (today >= addCalendarMonths(lastRange, 5)) rangeDateField.classList.add("range-date-warning");
+  };
+  profile.lastRangeDate.addEventListener("input", refreshRangeDateColor); refreshRangeDateColor();
+  fields.append(rangeDateField, makeField("מלווה גרירה", "towEscort", person.towEscort || "", ["כן", "לא"]), makeField("טרקטור", "tractor", person.tractor || "", ["כן", "לא"]), makeField("יא״א אחרון", "lastYaaDate", person.lastYaaDate || "", null, "date"));
   details.append(fields); card.append(details);
   const save = document.createElement("button"); save.type = "button"; save.className = "secondary-button"; save.textContent = "שמור פרטים";
   save.addEventListener("click", async () => {
@@ -903,6 +921,56 @@ function renderDirectoryMatches() {
   });
   if (found.length > 30) matches.append(document.createTextNode(`נמצאו ${found.length} משתמשים. הוסף אותיות לחיפוש מדויק יותר.`));
 }
+function renderAircraftIdentity() {
+  const root = document.querySelector("#aircraft-identity-table");
+  if (!root) return;
+  root.replaceChildren();
+  const records = [...aircraftIdentityRows].sort((a, b) => String(a.aircraftNumber || "").localeCompare(String(b.aircraftNumber || ""), "he", { numeric: true }));
+  if (!records.length) { root.textContent = fullManager ? "אין רשומות עדיין. הוסף שורת מטוס כדי להתחיל למלא את הטבלה." : "עדיין לא הוזנו נתוני תצורת מטוסים."; return; }
+  const table = document.createElement("table"); table.className = "aircraft-identity-table";
+  const head = document.createElement("thead"), heading = document.createElement("tr");
+  for (const [, label] of aircraftIdentityFields) { const cell = document.createElement("th"); cell.textContent = label; heading.append(cell); }
+  if (fullManager) { const actions = document.createElement("th"); actions.textContent = "פעולות"; heading.append(actions); }
+  head.append(heading);
+  const body = document.createElement("tbody");
+  for (const record of records) {
+    const row = document.createElement("tr");
+    for (const [key, label] of aircraftIdentityFields) {
+      const cell = document.createElement("td"), input = document.createElement("input"); input.type = "text"; input.maxLength = key === "aircraftNumber" ? 40 : 100; input.value = record[key] || ""; input.readOnly = !fullManager; input.setAttribute("aria-label", `${label} · ${record.aircraftNumber || "מטוס"}`);
+      input.addEventListener("input", () => { record[key] = input.value; }); cell.append(input); row.append(cell);
+    }
+    if (fullManager) {
+      const cell = document.createElement("td"), save = document.createElement("button"); save.type = "button"; save.className = "secondary-button"; save.textContent = "שמור";
+      save.addEventListener("click", async () => {
+        save.disabled = true;
+        try {
+          if (record.id) await updateAircraftIdentity(record.id, record, managerUser.uid);
+          else record.id = await createAircraftIdentity(record, managerUser.uid);
+          setStatus("#aircraft-identity-status", `פרטי מטוס ${record.aircraftNumber || "חדש"} נשמרו.`);
+        } catch (error) { setStatus("#aircraft-identity-status", `שמירת פרטי המטוס נכשלה: ${error.message}`, true); }
+        finally { save.disabled = false; }
+      });
+      const remove = document.createElement("button"); remove.type = "button"; remove.className = "secondary-button"; remove.textContent = "מחק";
+      remove.addEventListener("click", async () => {
+        if (!record.id) { aircraftIdentityRows = aircraftIdentityRows.filter((item) => item !== record); renderAircraftIdentity(); return; }
+        remove.disabled = true;
+        try { await deleteAircraftIdentity(record.id); setStatus("#aircraft-identity-status", "הרשומה נמחקה."); }
+        catch (error) { setStatus("#aircraft-identity-status", `מחיקת הרשומה נכשלה: ${error.message}`, true); remove.disabled = false; }
+      });
+      cell.append(save, remove); row.append(cell);
+    }
+    body.append(row);
+  }
+  table.append(head, body); root.append(table);
+}
+document.querySelector("#aircraft-identity-add").hidden = !fullManager;
+document.querySelector("#aircraft-identity-add").addEventListener("click", () => {
+  const blank = Object.fromEntries(aircraftIdentityFields.map(([key]) => [key, ""]));
+  aircraftIdentityRows.push({ id: "", ...blank }); renderAircraftIdentity();
+  requestAnimationFrame(() => rootFocus());
+  function rootFocus() { document.querySelector("#aircraft-identity-table tbody tr:last-child input")?.focus(); }
+});
+watchAircraftIdentities((rows) => { aircraftIdentityRows = rows; renderAircraftIdentity(); }, (error) => setStatus("#aircraft-identity-status", `טעינת ת״ז המטוסים נכשלה: ${error.message}`, true));
 watchAccounts((accounts) => {
   directoryAccounts = accounts.sort((a, b) => (a.name || "").localeCompare(b.name || "", "he"));
   technicians = directoryAccounts.filter((person) => person.role === "technician");
@@ -993,6 +1061,14 @@ function refreshTechnicianFilter() {
 }
 const userForm = document.querySelector("#create-user-form");
 userForm.elements.personalNumber.addEventListener("input", () => { const input = userForm.elements.personalNumber; input.value = input.value.replace(/[^0-9]/g, "").replace(/^0+/, "").slice(0, 7); });
+userForm.elements.lastRangeDate.addEventListener("input", () => {
+  const field = userForm.elements.lastRangeDate.closest("label"); field.classList.remove("range-date-warning", "range-date-overdue");
+  if (!userForm.elements.lastRangeDate.value) return;
+  const [year, month, day] = userForm.elements.lastRangeDate.value.split("-").map(Number), value = new Date(year, month - 1, day), today = new Date(); today.setHours(0, 0, 0, 0);
+  const addMonths = (date, count) => { const shifted = new Date(date), dayOfMonth = shifted.getDate(); shifted.setDate(1); shifted.setMonth(shifted.getMonth() + count); shifted.setDate(Math.min(dayOfMonth, new Date(shifted.getFullYear(), shifted.getMonth() + 1, 0).getDate())); return shifted; };
+  if (today >= addMonths(value, 6)) field.classList.add("range-date-overdue"); else if (today >= addMonths(value, 5)) field.classList.add("range-date-warning");
+});
+userForm.addEventListener("reset", () => userForm.elements.lastRangeDate.closest("label").classList.remove("range-date-warning", "range-date-overdue"));
 function refreshNewUserRanks() {
   const select = userForm.elements.rank, old = select.value;
   const ranks = permanentService(userForm.elements.serviceType.value) ? PERMANENT_RANKS : REGULAR_RANKS;
@@ -1007,7 +1083,7 @@ userForm.addEventListener("submit", async (event) => {
   setStatus("#user-status", "יוצר משתמש…");
   try {
     const firstName = userForm.elements.firstName.value.trim(), lastName = userForm.elements.lastName.value.trim();
-    await createTechnician(`${firstName} ${lastName}`, userForm.elements.email.value, userForm.elements.password.value, userForm.elements.personalNumber.value.trim(), { firstName, lastName, workStage: userForm.elements.workStage.value.trim(), magatCertified: userForm.elements.magatCertified.value === "true", department: userForm.elements.department.value.trim(), serviceType: userForm.elements.serviceType.value.trim(), rank: userForm.elements.rank.value, license: userForm.elements.license.value });
+    await createTechnician(`${firstName} ${lastName}`, userForm.elements.email.value, userForm.elements.password.value, userForm.elements.personalNumber.value.trim(), { firstName, lastName, workStage: userForm.elements.workStage.value.trim(), magatCertified: userForm.elements.magatCertified.value === "true", department: userForm.elements.department.value.trim(), serviceType: userForm.elements.serviceType.value.trim(), rank: userForm.elements.rank.value, license: userForm.elements.license.value, lastRangeDate: userForm.elements.lastRangeDate.value, towEscort: userForm.elements.towEscort.value, tractor: userForm.elements.tractor.value, lastYaaDate: userForm.elements.lastYaaDate.value });
     userForm.reset(); refreshNewUserRanks(); setStatus("#user-status", "הטכנאי נוצר. מסור לו את פרטי הכניסה בערוץ מתאים.");
   } catch (error) { setStatus("#user-status", `יצירת המשתמש נכשלה: ${error.message}`, true); }
   finally { button.disabled = false; }

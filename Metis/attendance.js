@@ -24,7 +24,11 @@ const ATTENDANCE_FILTERS = [
   ["מחלקה", "department", DEPARTMENTS],
   ["סוג שירות", "serviceType", SERVICE_TYPES],
   ["דרגה", "rank", [...new Set([...REGULAR_RANKS, ...PERMANENT_RANKS])]],
-  ["רישיון", "license", LICENSES]
+  ["רישיון", "license", LICENSES],
+  ["תאריך מטווחים אחרון", "lastRangeDate", []],
+  ["מלווה גרירה", "towEscort", ["כן", "לא"]],
+  ["טרקטור", "tractor", ["כן", "לא"]],
+  ["יא״א אחרון", "lastYaaDate", []]
 ];
 let attendanceFilters = {};
 let latestAttendanceAccounts = [];
@@ -42,7 +46,11 @@ function filteredPeople(accounts) {
       department: person.department || "",
       serviceType: person.serviceType || "",
       rank: person.rank || "",
-      license: person.license || "אין"
+      license: person.license || "אין",
+      lastRangeDate: person.lastRangeDate || "",
+      towEscort: person.towEscort || "",
+      tractor: person.tractor || "",
+      lastYaaDate: person.lastYaaDate || ""
     };
     return (!search || `${person.firstName || parts[0] || ""} ${person.lastName || parts.slice(1).join(" ")} ${person.personalNumber || ""}`.toLocaleLowerCase("he").includes(search))
       && ATTENDANCE_FILTERS.every(([, key]) => !attendanceFilters[key]?.size || attendanceFilters[key].has(values[key]));
@@ -71,9 +79,9 @@ function renderAttendanceFilters(accounts) {
     const personValue = (person) => key === "attendanceStatus" ? person.attendanceStatus || "נוכח" : key === "workStage" ? String(person.workStage || "") : key === "magatCertified" ? String(person.magatCertified === true) : key === "license" ? person.license || "אין" : person[key] || "";
     for (const person of accounts) {
       const value = personValue(person);
-      if (value && !values.some(([, optionValue]) => optionValue === value)) values.push([value, value]);
+      if (value && !values.some(([, optionValue]) => optionValue === value)) values.push([key.endsWith("Date") ? new Date(`${value}T12:00:00`).toLocaleDateString("he-IL") : value, value]);
     }
-    if (["workStage", "department", "serviceType", "rank"].includes(key)) values.push(["לא הוגדר", ""]);
+    if (["workStage", "department", "serviceType", "rank", "lastRangeDate", "lastYaaDate", "towEscort", "tractor"].includes(key)) values.push(["לא הוגדר", ""]);
     for (const [text, value] of values) {
       const choice = document.createElement("label"), checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.value = value; checkbox.checked = Boolean(attendanceFilters[key]?.has(value));
       checkbox.addEventListener("change", () => {
@@ -126,7 +134,7 @@ export function renderAttendance(accounts, onStatusChange = () => {}) {
     const table = document.createElement("table"); table.className = "attendance-table";
     const thead = document.createElement("thead");
     const head = document.createElement("tr");
-    for (const title of ["שם", "שם משפחה", "מספר אישי", "נוכחות", "שלב עבודה / הסמכה", "מחלקה", "סוג שירות", "דרגה", "רישיון"]) {
+    for (const title of ["שם", "שם משפחה", "מספר אישי", "נוכחות", "שלב עבודה / הסמכה", "מחלקה", "סוג שירות", "דרגה", "רישיון", "תאריך מטווחים אחרון", "מלווה גרירה", "טרקטור", "יא״א אחרון"]) {
       const th = document.createElement("th"); th.textContent = title; head.append(th);
     }
     thead.append(head);
@@ -138,7 +146,7 @@ export function renderAttendance(accounts, onStatusChange = () => {}) {
       if (status[1]) { row.classList.add("attendance-status-row"); if (["גימלים", "רס״ר", "מחוץ ליחידה", "הרצאות", "צוות לילה"].includes(status[0])) row.classList.add("attendance-status-dark"); row.style.setProperty("--attendance-status-color", status[1]); }
       const parts = (person.name || "").trim().split(/\s+/);
       const qualification = [person.workStage ? `שלב ${person.workStage}` : "", person.magatCertified ? "מג״ת" : ""].filter(Boolean).join(" · ");
-      const values = [person.firstName || parts[0], person.lastName || parts.slice(1).join(" "), person.personalNumber, null, qualification, person.department, person.serviceType, person.rank, person.license || "אין"];
+      const values = [person.firstName || parts[0], person.lastName || parts.slice(1).join(" "), person.personalNumber, null, qualification, person.department, person.serviceType, person.rank, person.license || "אין", person.lastRangeDate ? new Date(`${person.lastRangeDate}T12:00:00`).toLocaleDateString("he-IL") : "—", person.towEscort || "—", person.tractor || "—", person.lastYaaDate ? new Date(`${person.lastYaaDate}T12:00:00`).toLocaleDateString("he-IL") : "—"];
       values.forEach((value, index) => {
         const cell = document.createElement("td"); cell.dataset.label = head.children[index].textContent;
         if (index === 3) {
@@ -152,7 +160,15 @@ export function renderAttendance(accounts, onStatusChange = () => {}) {
             finally { select.disabled = false; }
           });
           cell.append(select);
-        } else cell.textContent = value || "—";
+        } else {
+          cell.textContent = value || "—";
+          if (index === 9 && person.lastRangeDate) {
+            const [year, month, day] = person.lastRangeDate.split("-").map(Number), lastRange = new Date(year, month - 1, day), today = new Date(); today.setHours(0, 0, 0, 0);
+            const addMonths = (date, count) => { const shifted = new Date(date), dayOfMonth = shifted.getDate(); shifted.setDate(1); shifted.setMonth(shifted.getMonth() + count); shifted.setDate(Math.min(dayOfMonth, new Date(shifted.getFullYear(), shifted.getMonth() + 1, 0).getDate())); return shifted; };
+            if (today >= addMonths(lastRange, 6)) cell.style.background = "#fde1e1";
+            else if (today >= addMonths(lastRange, 5)) cell.style.background = "#fff0d4";
+          }
+        }
         row.append(cell);
       });
       body.append(row);
