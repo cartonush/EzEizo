@@ -373,7 +373,7 @@ export function gate(role) {
         if (headerActions) headerActions.append(logout);
         else document.querySelector(".topbar").append(logout);
         onSnapshot(doc(db, "roles", user.uid), (snapshot) => {
-          const stillAllowed = role === "operations" ? snapshot.data()?.role === "manager" || (snapshot.data()?.role === "technician" && snapshot.data()?.role === "magatCertified") : role === "technician-faults" ? ["technician", "manager"].includes(snapshot.data()?.role) : snapshot.data()?.role === role;
+          const stillAllowed = role === "operations" ? snapshot.data()?.role === "manager" || (snapshot.data()?.role === "technician" && snapshot.data()?.magatCertified === true) : role === "technician-faults" ? ["technician", "manager"].includes(snapshot.data()?.role) : snapshot.data()?.role === role;
           if (!snapshot.exists() || snapshot.data().active === false || !stillAllowed || snapshot.data().passwordResetRequired === true || (role === "operations" && (snapshot.data().role === "manager") !== (roleDoc.data().role === "manager"))) location.reload();
         }, () => { main.hidden = true; location.reload(); });
         resolve({ uid: user.uid, email: user.email, name: roleDoc.data().name || "", isFullManager: roleDoc.data().role === "manager" });
