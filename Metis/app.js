@@ -9,12 +9,13 @@ import { createEditLock } from "../edit-lock.js?v=1.9.23";
 import { initKeyPages } from "../keys/app.js?v=1.9.47";
 import { initReports, updateReportData, initAircraftConstants, constantsForAircraft, closeConstantsEditor } from "./management-pages.js?v=1.9.43";
 import { FAULT_FILTERS, ORIGINS, filterIssues, componentHistory } from "./fault-taxonomy.js?v=1.8.0";
-import { renderAttendance, REGULAR_RANKS, PERMANENT_RANKS, LICENSES, DEPARTMENTS, WORK_STAGES, SERVICE_TYPES, permanentService } from "./attendance.js?v=1.9.18";
+import { renderAttendance, REGULAR_RANKS, PERMANENT_RANKS, LICENSES, DEPARTMENTS, WORK_STAGES, SERVICE_TYPES, permanentService } from "./attendance.js?v=1.9.49";
 import { initDuties, updateDutyPeople } from "./duties.js?v=1.9.48";
 import { issueWorkStage, renderWorkStatus } from "./work-status.js?v=1.9.47";
 import { makeSquadronEmblem } from "../squadron-emblems.js?v=1.9.19";
 import { enhanceManagerPickers, enhanceSelectPicker } from "./search-pickers.js?v=1.9.43";
 import { initToolAdmin } from "./tool-admin.js?v=1.9.33";
+import { initMagatPages, updateMagatPageData } from "./magat-pages.js?v=1.9.49";
 
 const managerUser = await gate("operations");
 const fullManager = managerUser.isFullManager;
@@ -24,6 +25,7 @@ if (fullManager) initToolAdmin(managerUser);
 initCatalogAdmin();
 initCatalogView();
 initDuties();
+initMagatPages();
 document.querySelector("#connected-user").textContent = managerUser.name || (fullManager ? "מטיס" : "מג״ת");
 function updateManagerGreeting() {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
@@ -611,13 +613,13 @@ let previousIssueRoute = "";
 function showManagerView() {
   const requested = window.location.hash.slice(1);
   if (!fullManager && ["management", "print-files", "tool-admin", "technicians", "users", "systems", "components", "reports", "aircraft-constants"].includes(requested)) { location.replace("#home"); return; }
-  const selected = requested === "keys" || requested.startsWith("keys/") ? "keys" : requested === "closed" || requested === "in-progress" ? "open" : requested === "technicians" ? "users" : ["home", "catalog", "attendance", "duties", "work-status", "management", "print-files", "tool-admin", "reports", "aircraft-constants", "new", "open", "pending", "history", "users", "systems", "components"].includes(requested) ? requested : "home";
+  const selected = requested === "keys" || requested.startsWith("keys/") ? "keys" : requested === "closed" || requested === "in-progress" ? "open" : requested === "technicians" ? "users" : ["home", "catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "management", "print-files", "tool-admin", "reports", "aircraft-constants", "new", "open", "pending", "history", "users", "systems", "components"].includes(requested) ? requested : "home";
   if (requested === "closed") document.querySelector("#fault-mode").value = "closed";
   if (selected === "open" && requested !== "closed" && (previousIssueRoute !== requested || previousManagerView !== "open")) document.querySelector("#fault-mode").value = "open-all";
   if (selected === "open") previousIssueRoute = requested;
   previousManagerView = selected;
   document.querySelector("#closed-review-filters").hidden = !["closed"].includes(document.querySelector("#fault-mode").value);
-  document.querySelector("#manager-back").hidden = !["catalog", "attendance", "duties", "work-status", "users", "systems", "components", "reports", "aircraft-constants", "print-files", "tool-admin"].includes(selected);
+  document.querySelector("#manager-back").hidden = !["catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "users", "systems", "components", "reports", "aircraft-constants", "print-files", "tool-admin"].includes(selected);
   document.querySelectorAll("[data-open-stage]").forEach((link) => { if (link.dataset.openStage === (requested === "in-progress" ? "progress" : "start")) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current"); });
   document.querySelector("#issued-title").textContent = requested === "in-progress" ? "תקלות בתהליך" : "כל התקלות";
   document.querySelector("#reset-draft").hidden = requested !== "new" && requested !== "keys/create";
@@ -634,7 +636,7 @@ function showManagerView() {
   if (selected === "keys" && !keyPagesStarted) { keyPagesStarted = true; initKeyPages({ user: managerUser, embedded: true }); }
   if (selected !== "new") renderIssueLists();
 }
-document.querySelector("#manager-back").addEventListener("click", () => { if (fullManager && location.hash === "#aircraft-constants" && closeConstantsEditor()) return; location.hash = !fullManager || ["#catalog", "#attendance", "#duties", "#work-status"].includes(location.hash) ? "home" : "management"; });
+document.querySelector("#manager-back").addEventListener("click", () => { if (fullManager && location.hash === "#aircraft-constants" && closeConstantsEditor()) return; location.hash = !fullManager || ["#catalog", "#attendance", "#duties", "#work-status", "#permit-tracking", "#magat-reports"].includes(location.hash) ? "home" : "management"; });
 window.addEventListener("hashchange", showManagerView);
 function resetFaultDraft() {
   draft = EzEizoData.normalizeSheet(EzEizoData.defaultSheet);
@@ -678,6 +680,7 @@ function updateManagerIssues(issues) {
 }
 watchIssues((issues) => {
   updateManagerIssues(issues);
+  updateMagatPageData({ faults: issues });
 }, (error) => {
   setStatus("#issued-list", `לא ניתן לטעון תקלות: ${error.message}`, true);
   setStatus("#pending-list", `לא ניתן לטעון תקלות: ${error.message}`, true);
@@ -823,67 +826,59 @@ document.querySelector("#history-reset").addEventListener("click", () => {
 for (const id of ["fault-mode", "fault-technician", "fault-squadron", "fault-aircraft", "fault-from", "fault-to", "pending-category", "history-squadron", "history-aircraft", "history-aircraft-unit", "history-unit-serial"]) document.getElementById(id).addEventListener("input", renderIssueLists);
 document.querySelector("#fault-mode").addEventListener("change", () => { document.querySelector("#closed-review-filters").hidden = document.querySelector("#fault-mode").value !== "closed"; });
 function renderDirectory() {
-  const body = document.querySelector("#technician-directory"); body.replaceChildren();
+  const root = document.querySelector("#technician-directory"); root.replaceChildren();
   const editor = document.querySelector("#directory-editor");
   const person = directoryAccounts.find((entry) => entry.uid === selectedDirectoryUid && !entry.deleted);
   editor.hidden = !person;
   if (!person) return;
   document.querySelector("#directory-editor-title").textContent = `פרטי טכנאי · ${person.name || person.personalNumber || "משתמש"}`;
-  [person].forEach((person) => {
-    if (person.deleted) return;
-    const row = document.createElement("tr"), profile = {};
-    const parts = (person.name || "").trim().split(/\s+/);
-    let rankSelect, serviceInput;
-    for (const [key, fallback] of [["firstName", parts[0] || ""], ["lastName", parts.slice(1).join(" ")], ["personalNumber", ""], ["workStage", ""], ["department", ""], ["serviceType", ""], ["rank", ""], ["license", "אין"]]) {
-      const td = document.createElement("td"); td.dataset.label = ({ firstName: "שם", lastName: "שם משפחה", personalNumber: "מספר אישי", workStage: "שלב עבודה / הסמכה", department: "מחלקה", serviceType: "סוג שירות", rank: "דרגה", license: "רישיון" })[key];
-      if (key === "personalNumber" && person.personalNumber) td.textContent = person.personalNumber;
-      else {
-        const choices = { workStage: WORK_STAGES, department: DEPARTMENTS, serviceType: SERVICE_TYPES, license: LICENSES };
-        const input = document.createElement(["rank", ...Object.keys(choices)].includes(key) ? "select" : "input");
-        input.maxLength = key === "personalNumber" ? 7 : 80; input.setAttribute("aria-label", `${td.dataset.label} · ${person.name || person.uid}`);
-        if (key === "personalNumber") { input.inputMode = "numeric"; input.pattern = "[1-9][0-9]{6}"; input.placeholder = "הגדרה חד פעמית"; input.addEventListener("input", () => { input.value = input.value.replace(/[^0-9]/g, "").replace(/^0+/, "").slice(0, 7); }); }
-        if (choices[key]) {
-          const value = person[key] || fallback;
-          input.append(new Option(`בחר ${td.dataset.label}`, ""), ...choices[key].map((item) => new Option(key === "workStage" ? `שלב ${item}` : item, item)));
-          if (value && !choices[key].includes(value)) input.append(new Option(`${value} · ערך קודם`, value));
-          input.value = value;
-        } else if (key !== "rank") input.value = person[key] || fallback;
-        if (key === "rank") rankSelect = input;
-        if (key === "serviceType") serviceInput = input;
-        if (key !== "personalNumber") profile[key] = input;
-        td.append(input);
-        if (key === "workStage") {
-          const certification = document.createElement("select"); certification.setAttribute("aria-label", `הסמכת מג״ת · ${person.name || person.uid}`);
-          certification.append(new Option("ללא הסמכה", "false"), new Option("מוסמך מג״ת", "true"));
-          certification.value = person.magatCertified === true ? "true" : "false";
-          profile.magatCertified = certification;
-          td.append(certification);
-        }
-      }
-      row.append(td);
-    }
-    const refreshRank = (current = rankSelect.value || person.rank || "") => {
-      const ranks = permanentService(serviceInput.value) ? PERMANENT_RANKS : REGULAR_RANKS;
-      rankSelect.replaceChildren(new Option("בחר דרגה", ""), ...ranks.map((value) => new Option(value, value)));
-      if (current && !ranks.includes(current)) rankSelect.append(new Option(`${current} · דרגה קודמת`, current));
-      rankSelect.value = current;
-    };
-    refreshRank();
-    serviceInput.addEventListener("change", () => refreshRank(""));
-    const actions = document.createElement("td"); actions.dataset.label = "פעולות";
-    const save = document.createElement("button"); save.type = "button"; save.className = "secondary-button"; save.textContent = "שמור פרטים";
-    save.addEventListener("click", async () => {
-      save.disabled = true;
-      try {
-        const number = row.querySelector('td[data-label="מספר אישי"] input')?.value.trim();
-        if (number) await setTechnicianPersonalNumber(person.uid, number);
-        await updateAccountProfile(person.uid, Object.fromEntries(Object.entries(profile).map(([key, input]) => [key, key === "magatCertified" ? input.value === "true" : input.value])));
-        setStatus("#directory-status", `פרטי ${person.name || "המשתמש"} נשמרו.`);
-      } catch (error) { setStatus("#directory-status", `שמירת הפרטים נכשלה: ${error.message}`, true); }
-      finally { save.disabled = false; }
-    });
-    actions.append(save); row.append(actions); body.append(row);
+  const profile = {}, card = document.createElement("article"); card.className = "technician-profile-card";
+  const parts = (person.name || "").trim().split(/\s+/);
+  const makeField = (label, key, value, values = null) => {
+    const wrapper = document.createElement("label"); wrapper.className = "input-field"; wrapper.append(document.createTextNode(label));
+    const input = document.createElement(values ? "select" : "input"); input.setAttribute("aria-label", `${label} · ${person.name || person.uid}`);
+    if (values) {
+      input.append(new Option(`בחר ${label}`, ""), ...values.map((item) => new Option(key === "workStage" ? `שלב ${item}` : item, item)));
+      if (value && !values.includes(value)) input.append(new Option(`${value} · ערך קודם`, value));
+      input.value = value || "";
+    } else input.value = value || "";
+    profile[key] = input; wrapper.append(input); return wrapper;
+  };
+  const nameFields = document.createElement("div"); nameFields.className = "technician-profile-name-fields";
+  nameFields.append(makeField("שם פרטי", "firstName", person.firstName || parts[0]), makeField("שם משפחה", "lastName", person.lastName || parts.slice(1).join(" ")));
+  card.append(nameFields);
+  const details = document.createElement("details"); details.className = "technician-profile-details";
+  const summary = document.createElement("summary"); summary.textContent = "כל הפרטים הנוספים"; details.append(summary);
+  const fields = document.createElement("div"); fields.className = "technician-profile-fields";
+  const personal = document.createElement("label"); personal.className = "input-field"; personal.append(document.createTextNode("מספר אישי"));
+  const personalInput = document.createElement("input"); personalInput.value = person.personalNumber || ""; personalInput.inputMode = "numeric"; personalInput.maxLength = 7; personalInput.pattern = "[1-9][0-9]{6}"; personalInput.placeholder = person.personalNumber ? "" : "הגדרה חד פעמית";
+  personalInput.addEventListener("input", () => { personalInput.value = personalInput.value.replace(/[^0-9]/g, "").replace(/^0+/, "").slice(0, 7); }); personal.append(personalInput); fields.append(personal);
+  fields.append(makeField("שלב עבודה / הסמכה", "workStage", person.workStage || "", WORK_STAGES));
+  const certified = document.createElement("label"); certified.className = "input-field"; certified.append(document.createTextNode("הסמכת מג״ת"));
+  const certifiedSelect = document.createElement("select"); certifiedSelect.append(new Option("ללא הסמכה", "false"), new Option("מוסמך מג״ת", "true")); certifiedSelect.value = person.magatCertified === true ? "true" : "false"; profile.magatCertified = certifiedSelect; certified.append(certifiedSelect); fields.append(certified);
+  fields.append(makeField("מחלקה", "department", person.department, DEPARTMENTS), makeField("סוג שירות", "serviceType", person.serviceType, SERVICE_TYPES));
+  const rankValues = permanentService(person.serviceType) ? PERMANENT_RANKS : REGULAR_RANKS;
+  const rankField = makeField("דרגה", "rank", person.rank || "", rankValues), rankSelect = profile.rank, serviceSelect = profile.serviceType;
+  serviceSelect.addEventListener("change", () => {
+    const current = rankSelect.value, ranks = permanentService(serviceSelect.value) ? PERMANENT_RANKS : REGULAR_RANKS;
+    rankSelect.replaceChildren(new Option("בחר דרגה", ""), ...ranks.map((rank) => new Option(rank, rank)));
+    if (current && !ranks.includes(current)) rankSelect.append(new Option(`${current} · דרגה קודמת`, current));
+    rankSelect.value = current;
   });
+  fields.append(rankField, makeField("רישיון", "license", person.license || "אין", LICENSES));
+  details.append(fields); card.append(details);
+  const save = document.createElement("button"); save.type = "button"; save.className = "secondary-button"; save.textContent = "שמור פרטים";
+  save.addEventListener("click", async () => {
+    save.disabled = true;
+    try {
+      const number = personalInput.value.trim();
+      if (number && number !== person.personalNumber) await setTechnicianPersonalNumber(person.uid, number);
+      await updateAccountProfile(person.uid, Object.fromEntries(Object.entries(profile).map(([key, input]) => [key, key === "magatCertified" ? input.value === "true" : input.value])));
+      setStatus("#directory-status", `פרטי ${person.name || "המשתמש"} נשמרו.`);
+    } catch (error) { setStatus("#directory-status", `שמירת הפרטים נכשלה: ${error.message}`, true); }
+    finally { save.disabled = false; }
+  });
+  card.append(save); root.append(card);
 }
 let selectedDirectoryUid = "";
 function selectDirectoryPerson(uid) {
@@ -1037,7 +1032,7 @@ initAircraftConstants({ user: managerUser, onProfilesLoaded: () => {
   }
   initialProfilesApplied = true;
 } });
-watchKeyLoads((loads) => { cloudKeyLoads = loads; updateReportData({ loads }); renderIssueLists(); }, (error) => { setStatus("#report-error", `טעינת הטענות נכשלה: ${error.message}`, true); });
+watchKeyLoads((loads) => { cloudKeyLoads = loads; updateReportData({ loads }); updateMagatPageData({ loads }); renderIssueLists(); }, (error) => { setStatus("#report-error", `טעינת הטענות נכשלה: ${error.message}`, true); });
 renderConstants();
 renderActions();
 enhanceManagerPickers();
