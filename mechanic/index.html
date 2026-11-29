@@ -22,9 +22,9 @@
         <h1>גף אוויוניקה קרב</h1>
         <p class="header-subtitle">משתמש מחובר: <span id="connected-user">—</span></p>
       </div>
-      <span class="version-pill">v1.9.46</span>
+      <span class="version-pill">v1.9.48</span>
       <span class="offline-pill"><i></i> סנכרון תקלות</span>
-      <div class="header-actions"><a id="mechanic-back" class="back-to-queue" href="./" aria-label="חזרה לרשימת המשימות" hidden>→ חזרה</a></div>
+      <div class="header-actions"><button id="catalog-back" class="secondary-button" type="button" hidden>→ חזרה לרשימת המשימות</button><a id="mechanic-back" class="back-to-queue" href="./" aria-label="חזרה לרשימת המשימות" hidden>→ חזרה</a></div>
     </header>
 
     <div id="app-skeleton" class="app-skeleton" role="status" aria-live="polite" aria-label="הדף נטען">
@@ -36,7 +36,7 @@
     <main hidden>
       <section id="technician-greeting" class="card technician-greeting" aria-live="polite"><p class="section-kicker">המשמרת שלך</p><h2 id="greeting-text">שלום</h2></section>
       <div id="catalog-view" class="card catalog-view" hidden>
-        <div class="section-heading"><div><p class="section-kicker">מידע לצוות</p><h2>מערכות ומכלולים</h2></div><button id="close-catalog" type="button" class="secondary-button">חזרה למשימות</button></div>
+        <div class="section-heading"><div><p class="section-kicker">מידע לצוות</p><h2>מערכות ומכלולים</h2></div></div>
         <div class="catalog-section"><h3>כרכים</h3><div class="table-wrap"><table class="catalog-table"><thead><tr><th>כרך</th><th>מערכת</th></tr></thead><tbody id="catalog-volumes"></tbody></table></div></div>
         <div class="catalog-section"><h3>מערכות</h3><div class="table-wrap"><table class="catalog-table"><thead><tr><th>כרך</th><th>מערכת</th><th>קוד מערכת</th></tr></thead><tbody id="catalog-systems"></tbody></table></div></div>
         <div class="catalog-section"><h3>מכלולים</h3><div class="table-wrap"><table class="catalog-table"><thead><tr><th>מערכת</th><th>שם מכלול</th></tr></thead><tbody id="catalog-components"></tbody></table></div></div>
@@ -319,6 +319,6 @@
       </div>
     </main>
   </div>
-  <script type="module" src="../app.js?v=1.9.47"></script>
+  <script type="module" src="../app.js?v=1.9.48"></script>
 </body>
 </html>

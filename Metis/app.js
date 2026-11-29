@@ -1,5 +1,5 @@
 import "../sheet-data.js?v=1.7.6";
-import { gate, revealApp, watchIssues, refreshManagerIssues, watchKeyLoads, watchAccounts, setAttendanceStatus, createIssue, createAssignedIssues, createManualIssue, createTechnician, setTechnicianPersonalNumber, updateAccountProfile, resetUserPassword, updateOpenIssueDefinition, setTechnicianActive, deleteTechnicianPermanently, assignIssue, appendIssueManagerNote, cancelIssueDispatch } from "../firebase-sync.js?v=1.9.47";
+import { gate, revealApp, watchIssues, refreshManagerIssues, watchKeyLoads, watchAccounts, setAttendanceStatus, createIssue, createAssignedIssues, createManualIssue, createTechnician, setTechnicianPersonalNumber, updateAccountProfile, resetUserPassword, updateOpenIssueDefinition, setTechnicianActive, deleteTechnicianPermanently, assignIssue, appendIssueManagerNote, cancelIssueDispatch } from "../firebase-sync.js?v=1.9.48";
 import { SQUADRONS, SYSTEMS, COMPONENTS_BY_SYSTEM, WORKSHOPS, EW_SYSTEMS, validateCatalogSelection } from "./catalog.js?v=1.9.0";
 import { initCatalogAdmin } from "./catalog-admin.js?v=1.9.33";
 import { initCatalogView } from "./catalog-view.js?v=1.9.33";
@@ -10,7 +10,7 @@ import { initKeyPages } from "../keys/app.js?v=1.9.47";
 import { initReports, updateReportData, initAircraftConstants, constantsForAircraft, closeConstantsEditor } from "./management-pages.js?v=1.9.43";
 import { FAULT_FILTERS, ORIGINS, filterIssues, componentHistory } from "./fault-taxonomy.js?v=1.8.0";
 import { renderAttendance, REGULAR_RANKS, PERMANENT_RANKS, LICENSES, DEPARTMENTS, WORK_STAGES, SERVICE_TYPES, permanentService } from "./attendance.js?v=1.9.18";
-import { initDuties, updateDutyPeople } from "./duties.js?v=1.9.23";
+import { initDuties, updateDutyPeople } from "./duties.js?v=1.9.48";
 import { issueWorkStage, renderWorkStatus } from "./work-status.js?v=1.9.47";
 import { makeSquadronEmblem } from "../squadron-emblems.js?v=1.9.19";
 import { enhanceManagerPickers, enhanceSelectPicker } from "./search-pickers.js?v=1.9.43";
@@ -42,6 +42,7 @@ let latestServerIssues = [];
 const recentIssues = new Map();
 let cloudKeyLoads = [];
 let technicians = [];
+let assignableUsers = [];
 let directoryAccounts = [];
 const DRAFT_KEY = "ezeizo-metis-draft-v1";
 const PICKER_KEY = "ezeizo-metis-picker-v1";
@@ -302,7 +303,7 @@ async function createFault(event) {
   if (!draft.dispatcherSignature) { faultError("חובה להחתים את משלח המשימה על תדריך הבטיחות וניהול הסיכונים.", document.querySelector("#dispatcher-signature")); return; }
   const catalogError = validateCatalogSelection(selections, draft);
   if (catalogError) { faultError(catalogError.message, pickers[catalogError.field]?.input || document.querySelector("#ew-system-select")); return; }
-  const { assignees, error: assigneeError } = resolveAssignees(selectedAssigneeUids(), technicians);
+  const { assignees, error: assigneeError } = resolveAssignees(selectedAssigneeUids(), assignableUsers);
   if (assigneeError) { faultError(assigneeError, document.querySelector("#new-assignees .assignee-row input") || document.querySelector("#new-assignees")); return; }
   button.disabled = true;
   const sheet = EzEizoData.normalizeSheet(draft);
@@ -375,7 +376,7 @@ function addDefinitionEditor(card, issue) {
       const input = document.createElement("input"); input.type = "search"; input.autocomplete = "off"; input.placeholder = "חפש שם או מספר אישי";
       input.setAttribute("role", "combobox"); input.setAttribute("aria-autocomplete", "list"); input.setAttribute("aria-expanded", "false");
       const list = document.createElement("div"); list.className = "picker-list"; list.hidden = true; list.setAttribute("role", "listbox");
-      const eligible = technicians.filter((person) => person.active && !person.deleted);
+      const eligible = assignableUsers.filter((person) => person.active !== false && !person.deleted);
       const choose = (person) => {
         if (person && [...teamRows.children].some((other) => other !== row && other.dataset.uid === person.uid)) {
           teamWarning.textContent = `הטכנאי ${person.name} כבר נבחר בצוות. יש לבחור טכנאי אחר.`;
@@ -427,7 +428,7 @@ function addDefinitionEditor(card, issue) {
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     const selectedUids = [...teamRows.children].map((row) => row.dataset.uid);
-    const members = selectedUids.map((uid) => technicians.find((person) => person.uid === uid && person.active && !person.deleted));
+    const members = selectedUids.map((uid) => assignableUsers.find((person) => person.uid === uid && person.active !== false && !person.deleted));
     if (new Set(selectedUids.filter(Boolean)).size !== selectedUids.filter(Boolean).length) { teamWarning.textContent = "אותו טכנאי נבחר פעמיים בצוות. יש לבחור טכנאים שונים."; teamWarning.dataset.state = "error"; teamWarning.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     if (!editLock?.held || !fault.value.trim() || members.length < 2 || members.some((member) => !member) || !shelter.value || !aircraft.value) { status.textContent = "בדוק שהטופס נעול לעריכתך, מלא תיאור ומיקום ובחר לפחות שני טכנאים פעילים ושונים מהרשימה."; status.dataset.state = "error"; return; }
     save.disabled = true; status.textContent = "בודק נעילה ושומר…"; delete status.dataset.state;
@@ -469,7 +470,7 @@ function addIssueCard(container, item, mode) {
     const select = document.createElement("select");
     select.setAttribute("aria-label", `שיוך תקלה ${item.serial}`);
     select.append(new Option("לא משויכת", ""));
-    technicians.filter((person) => person.active || person.uid === fullIssue?.assigneeUid).forEach((person) => {
+    assignableUsers.filter((person) => person.active !== false || person.uid === fullIssue?.assigneeUid).forEach((person) => {
       select.append(new Option(`${person.name}${person.active ? "" : " (מושבת)"}`, person.uid));
     });
     select.value = fullIssue?.assigneeUid || "";
@@ -477,7 +478,7 @@ function addIssueCard(container, item, mode) {
     assignFeedback.className = "copy-status";
     assignFeedback.setAttribute("role", "status");
     select.addEventListener("change", async () => {
-      const person = technicians.find((entry) => entry.uid === select.value && entry.active);
+      const person = assignableUsers.find((entry) => entry.uid === select.value && entry.active !== false);
       if (!person) { select.value = fullIssue?.assigneeUid || ""; return; }
       select.disabled = true;
       try { await assignIssue(item.id, person.uid, person.name); }
@@ -621,6 +622,7 @@ function showManagerView() {
   document.querySelector("#issued-title").textContent = requested === "in-progress" ? "תקלות בתהליך" : "כל התקלות";
   document.querySelector("#reset-draft").hidden = requested !== "new" && requested !== "keys/create";
   if (selected !== "keys") document.querySelector("#key-back-link").hidden = true;
+  document.querySelector("#keys-home-back-link").hidden = selected !== "keys";
   document.querySelector("#fault-nav").hidden = !["new", "open", "pending", "history"].includes(selected);
   document.querySelectorAll("[data-manager-view]").forEach((view) => { view.hidden = view.dataset.managerView !== (selected === "pending" ? "closed" : selected); });
   document.querySelectorAll("[data-view-link]").forEach((link) => {
@@ -698,7 +700,7 @@ function syncAssigneeNames() {
     row.querySelector('input[type="search"]').setAttribute('aria-invalid', String(Boolean(uid && selected.filter((value) => value === uid).length > 1)));
   });
   setStatus('#assignee-feedback', duplicate ? 'כל טכנאי יכול להיבחר פעם אחת בלבד.' : '', duplicate);
-  draft.technicians = selected.map((uid) => technicians.find((person) => person.uid === uid)?.name).filter(Boolean).join(' · ');
+  draft.technicians = selected.map((uid) => assignableUsers.find((person) => person.uid === uid)?.name).filter(Boolean).join(' · ');
   saveDraft();
 }
 function renderAssigneeSelectors(values = selectedAssigneeUids()) {
@@ -720,7 +722,7 @@ function renderAssigneeSelectors(values = selectedAssigneeUids()) {
       filter.append(check, document.createTextNode('דורש בדיקה'));
       row.append(filter);
     }
-    const eligible = () => technicians.filter((person) => person.active && (index !== 0 || !check.checked || Number(person.workStage) >= 11));
+    const eligible = () => assignableUsers.filter((person) => person.active !== false && (index !== 0 || !check.checked || person.role === "manager" || Number(person.workStage) >= 11));
     function setAssignee(person) { row.dataset.assigneeUid = person?.uid || ''; input.value = person?.name || ''; list.hidden = true; input.setAttribute('aria-expanded', 'false'); syncAssigneeNames(); }
     function showOptions(showAll = false) {
       const term = showAll ? '' : input.value.trim().toLocaleLowerCase('he');
@@ -909,6 +911,7 @@ function renderDirectoryMatches() {
 watchAccounts((accounts) => {
   directoryAccounts = accounts.sort((a, b) => (a.name || "").localeCompare(b.name || "", "he"));
   technicians = directoryAccounts.filter((person) => person.role === "technician");
+  assignableUsers = directoryAccounts.filter((person) => ["technician", "manager"].includes(person.role));
   updateReportData({ users: technicians }); updateUserSelectors(); refreshTechnicianFilter(); renderDirectory(); renderDirectoryMatches(); renderUsers(); renderAttendance(directoryAccounts, setAttendanceStatus); updateDutyPeople(directoryAccounts); renderIssueLists();
 }, (error) => setStatus("#directory-status", `טעינת הטבלה נכשלה: ${error.message}`, true));
 function renderUsers() {

@@ -1,5 +1,5 @@
 import "./sheet-data.js?v=1.7.6";
-import { gate, revealApp, watchIssues, watchKeyLoads, watchComponents, watchToolCatalog, refreshTechnicianTasks, getIssue, startIssueWork, saveInitialIntake, addToolIntake, submitForReview, saveIssueWorkDraft, approveIssue, reopenIssue, updateClosedIssueReview } from "./firebase-sync.js?v=1.9.47";
+import { gate, revealApp, watchIssues, watchKeyLoads, watchComponents, watchToolCatalog, refreshTechnicianTasks, getIssue, startIssueWork, saveInitialIntake, addToolIntake, submitForReview, saveIssueWorkDraft, approveIssue, reopenIssue, updateClosedIssueReview } from "./firebase-sync.js?v=1.9.48";
 import { attachSignaturePad } from "./signature-canvas.js?v=1.9.31";
 import { validateTreatment } from "./mechanic-validation.js?v=1.9.39";
 import { attachTimeNow } from "./time-now.js?v=1.7.6";
@@ -13,7 +13,7 @@ import { initToolIntakePopup } from "./mechanic/tool-intake-popup.js?v=1.9.42";
 import { initKeyToolIntakePopup } from "./mechanic/key-tool-intake-popup.js?v=1.9.42";
 
 const managerClosedView = location.pathname.toLowerCase().endsWith("/metis/closed.html");
-const currentUser = await gate(managerClosedView ? "operations" : "technician");
+const currentUser = await gate(managerClosedView ? "operations" : "technician-faults");
 if (!managerClosedView) watchToolCatalog((items) => updateToolCatalog(items), () => {});
 const connectedUser = document.querySelector("#connected-user");
 if (connectedUser) connectedUser.textContent = currentUser.name || (managerClosedView ? "מטיס" : "טכנאי");
@@ -35,7 +35,7 @@ const sheet = EzEizoData.normalizeSheet(remoteIssue?.sheet || EzEizoData.default
 const selectedSheet = Boolean(remoteIssue && (managerClosedView ? ["closed", "pendingReview"].includes(remoteIssue.status) : remoteIssue.status !== "cancelled" && (remoteIssue.teamUids || [remoteIssue.assigneeUid]).includes(currentUser.uid)));
 if (!managerClosedView) {
   initCatalogView();
-  const catalog = document.querySelector("#catalog-view"), tile = document.querySelector("#open-catalog"), queue = document.querySelector(".queue-card"), greeting = document.querySelector("#technician-greeting");
+  const catalog = document.querySelector("#catalog-view"), tile = document.querySelector("#open-catalog"), queue = document.querySelector(".queue-card"), greeting = document.querySelector("#technician-greeting"), catalogBack = document.querySelector("#catalog-back");
   function updateGreeting() {
     const parts = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date());
     const hour = Number(parts.find((part) => part.type === "hour")?.value || 0);
@@ -53,8 +53,9 @@ if (!managerClosedView) {
     greeting.hidden = open || selectedSheet;
     tile.hidden = open || selectedSheet;
     queue.hidden = open || selectedSheet;
+    catalogBack.hidden = !open;
   }
-  document.querySelector("#close-catalog").addEventListener("click", () => { location.hash = ""; showCatalog(); });
+  catalogBack.addEventListener("click", () => { location.hash = ""; showCatalog(); });
   window.addEventListener("hashchange", showCatalog);
   showCatalog();
 }
