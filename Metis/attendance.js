@@ -56,6 +56,14 @@ function filteredPeople(accounts) {
 
 let openFilterKey = "";
 const TEXT_FILTERS = [["שם", "firstName"], ["שם משפחה", "lastName"], ["מספר אישי", "personalNumber"]];
+function placeAttendanceFilter(menu, button) {
+  const anchor = button.getBoundingClientRect();
+  const width = Math.min(280, window.innerWidth - 24);
+  menu.style.width = `${width}px`;
+  menu.style.maxHeight = `${Math.min(520, window.innerHeight - 24)}px`;
+  menu.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, anchor.right - width))}px`;
+  menu.style.top = `${Math.max(12, Math.min(window.innerHeight - Math.min(menu.offsetHeight, window.innerHeight - 24) - 12, anchor.bottom + 6))}px`;
+}
 function makeColumnHeader(title, key, accounts, firstTable) {
   const th = document.createElement("th");
   if (!key) { th.textContent = title; return th; }
@@ -94,7 +102,7 @@ function makeColumnHeader(title, key, accounts, firstTable) {
   }
   const clear = document.createElement("button"); clear.type = "button"; clear.className = "attendance-filter-clear"; clear.textContent = "נקה סינון בעמודה";
   clear.addEventListener("click", () => { delete attendanceFilters[key]; if (key === "workStage") delete attendanceFilters.magatCertified; renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange); });
-  menu.append(clear); th.append(menu); return th;
+  menu.append(clear); document.body.append(menu); requestAnimationFrame(() => { if (menu.isConnected && button.isConnected) placeAttendanceFilter(menu, button); }); return th;
 }
 
 export function attendanceGroups(accounts) {
@@ -118,7 +126,10 @@ export function attendanceGroups(accounts) {
 export function renderAttendance(accounts, onStatusChange = () => {}) {
   latestAttendanceAccounts = accounts;
   onAttendanceStatusChange = onStatusChange;
+  document.querySelectorAll(".attendance-column-filter").forEach((menu) => menu.remove());
   const root = document.querySelector("#attendance-groups");
+  const clearAll = document.querySelector("#attendance-clear-filters");
+  if (clearAll) clearAll.onclick = () => { attendanceFilters = {}; openFilterKey = ""; renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange); };
   root.replaceChildren();
   const groups = attendanceGroups(filteredPeople(accounts));
   if (!groups.length) {
@@ -166,3 +177,10 @@ export function renderAttendance(accounts, onStatusChange = () => {}) {
     table.append(thead, body); wrap.append(table); section.append(heading, wrap); root.append(section);
   }
 }
+
+document.addEventListener("click", (event) => {
+  if (!openFilterKey || event.target.closest(".attendance-column-filter, .attendance-filter-toggle, #attendance-clear-filters")) return;
+  openFilterKey = "";
+  document.querySelectorAll(".attendance-column-filter").forEach((menu) => menu.remove());
+  document.querySelectorAll(".attendance-filter-toggle[aria-expanded='true']").forEach((button) => button.setAttribute("aria-expanded", "false"));
+});
