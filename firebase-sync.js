@@ -18,7 +18,60 @@ const db = getFirestore(app);
 const counterRef = doc(db, "metadata", "serial");
 const keyCounterRef = doc(db, "metadata", "keySerial");
 const leaseMillis = 90000;
+const technicianDeviceLeaseMillis = 5 * 60 * 1000;
+const technicianDeviceHeartbeatMillis = 60 * 1000;
+const technicianIdleTimeoutMillis = 60 * 60 * 1000;
+const deviceIdStorageKey = "ezeizo-device-id";
+const technicianSessionMessageKey = "ezeizo-technician-session-message";
+const ephemeralDeviceId = crypto.randomUUID();
 const editLockRef = (kind, serialOrId) => doc(db, "editLocks", `${kind}_${serialOrId}`);
+const technicianDeviceRef = (uid) => doc(db, "loginSessions", uid);
+
+function getDeviceId() {
+  try {
+    let id = localStorage.getItem(deviceIdStorageKey);
+    if (!id) { id = crypto.randomUUID(); localStorage.setItem(deviceIdStorageKey, id); }
+    return id;
+  } catch { return ephemeralDeviceId; }
+}
+
+async function claimTechnicianDevice(uid, deviceId = getDeviceId()) {
+  const ref = technicianDeviceRef(uid);
+  await runTransaction(db, async (transaction) => {
+    const current = await transaction.get(ref);
+    const now = Date.now();
+    if (current.exists() && current.data().deviceId !== deviceId && current.data().expiresAt?.toMillis() > now) {
+      const error = new Error("החשבון כבר מחובר ממכשיר אחר. התנתק שם, או המתן עד שהחיבור יפוג, ואז נסה שוב.");
+      error.code = "auth/device-already-active";
+      throw error;
+    }
+    transaction.set(ref, {
+      deviceId,
+      expiresAt: Timestamp.fromMillis(now + technicianDeviceLeaseMillis),
+      updatedAt: Timestamp.fromMillis(now)
+    });
+  });
+}
+
+async function releaseTechnicianDevice(uid, deviceId = getDeviceId()) {
+  const ref = technicianDeviceRef(uid);
+  await runTransaction(db, async (transaction) => {
+    const current = await transaction.get(ref);
+    if (current.exists() && current.data().deviceId === deviceId) transaction.delete(ref);
+  });
+}
+
+function technicianLastActivityKey(uid) { return `ezeizo-last-activity:${uid}`; }
+function getTechnicianLastActivity(uid) {
+  try { return Number(localStorage.getItem(technicianLastActivityKey(uid))) || 0; }
+  catch { return 0; }
+}
+function setTechnicianLastActivity(uid, at) {
+  try { localStorage.setItem(technicianLastActivityKey(uid), String(at)); } catch { /* Timer still works in memory. */ }
+}
+function clearTechnicianLastActivity(uid) {
+  try { localStorage.removeItem(technicianLastActivityKey(uid)); } catch { /* Storage may be unavailable. */ }
+}
 
 // A short renewable lease survives a crashed tab without blocking the form forever.
 export function watchEditLock(kind, serialOrId, onChange, onError) {
@@ -169,8 +222,105 @@ export function gate(role) {
   return new Promise((resolve) => {
     let active = false;
     let resetSessionPending = false;
+    let sessionEndMessage = "";
+    let technicianHeartbeat;
+    let technicianIdleTimer;
+    let technicianSessionUnsubscribe;
+    let activityWriteAt = 0;
+    let technicianSessionEnding = false;
+    let trackedTechnicianUid = "";
+    let lastTechnicianActivityAt = 0;
+    const trackedDeviceId = getDeviceId();
+    const activityStorageListener = (event) => {
+      if (event.key === technicianLastActivityKey(trackedTechnicianUid)) {
+        lastTechnicianActivityAt = Math.max(lastTechnicianActivityAt, Number(event.newValue) || 0);
+        scheduleTechnicianIdleLogout();
+      }
+    };
+    const scheduleTechnicianIdleLogout = () => {
+      if (!trackedTechnicianUid || technicianSessionEnding) return;
+      clearTimeout(technicianIdleTimer);
+      const lastActivity = Math.max(lastTechnicianActivityAt, getTechnicianLastActivity(trackedTechnicianUid));
+      const remaining = technicianIdleTimeoutMillis - (Date.now() - lastActivity);
+      if (remaining <= 0) {
+        sessionEndMessage = "נותקת לאחר שעה ללא פעילות. התחבר מחדש כדי להמשיך.";
+        void endTechnicianSession({ release: true });
+      } else technicianIdleTimer = setTimeout(() => scheduleTechnicianIdleLogout(), remaining);
+    };
+    const noteTechnicianActivity = () => {
+      if (!trackedTechnicianUid || technicianSessionEnding) return;
+      const now = Date.now();
+      lastTechnicianActivityAt = now;
+      if (now - activityWriteAt >= 30000) {
+        activityWriteAt = now;
+        setTechnicianLastActivity(trackedTechnicianUid, now);
+      }
+      scheduleTechnicianIdleLogout();
+    };
+    const checkTechnicianActivityOnReturn = () => {
+      if (document.visibilityState === "visible") scheduleTechnicianIdleLogout();
+    };
+    const stopTechnicianSessionWatchers = () => {
+      clearInterval(technicianHeartbeat);
+      clearTimeout(technicianIdleTimer);
+      technicianSessionUnsubscribe?.();
+      technicianSessionUnsubscribe = null;
+      for (const eventName of ["pointerdown", "keydown", "touchstart", "click", "scroll", "wheel"]) {
+        window.removeEventListener(eventName, noteTechnicianActivity);
+      }
+      window.removeEventListener("storage", activityStorageListener);
+      document.removeEventListener("visibilitychange", checkTechnicianActivityOnReturn);
+    };
+    const endTechnicianSession = async ({ release = false, signOutUser = true } = {}) => {
+      if (technicianSessionEnding) return;
+      technicianSessionEnding = true;
+      stopTechnicianSessionWatchers();
+      if (sessionEndMessage) {
+        try { sessionStorage.setItem(technicianSessionMessageKey, sessionEndMessage); } catch { /* The sign-out still takes effect if session storage is unavailable. */ }
+      }
+      const uid = trackedTechnicianUid;
+      trackedTechnicianUid = "";
+      if (release && uid) {
+        clearTechnicianLastActivity(uid);
+        await releaseTechnicianDevice(uid, trackedDeviceId).catch(() => {});
+      }
+      if (signOutUser) await signOut(auth).catch(() => {});
+    };
+    const startTechnicianSessionWatchers = (user) => {
+      trackedTechnicianUid = user.uid;
+      technicianSessionEnding = false;
+      activityWriteAt = Date.now();
+      lastTechnicianActivityAt = activityWriteAt;
+      setTechnicianLastActivity(user.uid, activityWriteAt);
+      technicianSessionUnsubscribe = onSnapshot(technicianDeviceRef(user.uid), (snapshot) => {
+        if (active && (!snapshot.exists() || snapshot.data().deviceId !== trackedDeviceId)) {
+          sessionEndMessage = "החיבור נותק כי החשבון התחבר ממכשיר אחר.";
+          void endTechnicianSession();
+        }
+      }, () => { /* Keep the existing sign-in while offline; the lease will be checked on reconnect. */ });
+      technicianHeartbeat = setInterval(() => {
+        void claimTechnicianDevice(user.uid, trackedDeviceId).catch((error) => {
+          if (error.code === "auth/device-already-active") {
+            sessionEndMessage = "החיבור נותק כי החשבון התחבר ממכשיר אחר.";
+            void endTechnicianSession();
+          }
+        });
+      }, technicianDeviceHeartbeatMillis);
+      for (const eventName of ["pointerdown", "keydown", "touchstart", "click", "scroll", "wheel"]) {
+        window.addEventListener(eventName, noteTechnicianActivity, { passive: true });
+      }
+      window.addEventListener("storage", activityStorageListener);
+      document.addEventListener("visibilitychange", checkTechnicianActivityOnReturn);
+      scheduleTechnicianIdleLogout();
+    };
     onAuthStateChanged(auth, async (user) => {
-      if (!user) { if (active) location.reload(); document.querySelector("#app-skeleton")?.remove(); panel.hidden = false; help.hidden = true; panel.querySelector("h2").textContent = "כניסה למערכת"; panel.querySelector("form").hidden = false; panel.querySelector("#password-change-form")?.setAttribute("hidden", ""); status.textContent = resetSessionPending ? "הסיסמה אופסה. התחבר עם הסיסמה הזמנית שקיבלת מהמטיס." : "יש להתחבר כדי לראות תקלות."; resetSessionPending = false; delete status.dataset.state; return; }
+      if (!user) {
+        if (active) { location.reload(); return; }
+        document.querySelector("#app-skeleton")?.remove(); panel.hidden = false; help.hidden = true; panel.querySelector("h2").textContent = "כניסה למערכת"; panel.querySelector("form").hidden = false; panel.querySelector("#password-change-form")?.setAttribute("hidden", "");
+        let savedSessionMessage = "";
+        try { savedSessionMessage = sessionStorage.getItem(technicianSessionMessageKey) || ""; sessionStorage.removeItem(technicianSessionMessageKey); } catch { /* Continue with the regular sign-in message. */ }
+        status.textContent = savedSessionMessage || sessionEndMessage || (resetSessionPending ? "הסיסמה אופסה. התחבר עם הסיסמה הזמנית שקיבלת מהמטיס." : "יש להתחבר כדי לראות תקלות."); sessionEndMessage = ""; resetSessionPending = false; delete status.dataset.state; return;
+      }
       status.textContent = "ההזדהות הצליחה. בודק הרשאות Firestore…";
       delete status.dataset.state;
       try {
@@ -190,12 +340,35 @@ export function gate(role) {
           if (Math.floor(new Date(token.authTime).getTime() / 1000) < Math.ceil(new Date(roleDoc.data().passwordResetAt).getTime() / 1000)) { resetSessionPending = true; await signOut(auth); return; }
           requireNewPassword(user); return;
         }
+        if (roleDoc.data().role === "technician") {
+          const lastActivity = getTechnicianLastActivity(user.uid);
+          if (lastActivity && Date.now() - lastActivity >= technicianIdleTimeoutMillis) {
+            sessionEndMessage = "נותקת לאחר שעה ללא פעילות. התחבר מחדש כדי להמשיך.";
+            await releaseTechnicianDevice(user.uid, trackedDeviceId).catch(() => {});
+            clearTechnicianLastActivity(user.uid);
+            await signOut(auth);
+            return;
+          }
+          try { await claimTechnicianDevice(user.uid, trackedDeviceId); }
+          catch (error) {
+            if (error.code === "auth/device-already-active") {
+              sessionEndMessage = error.message;
+              await signOut(auth);
+              return;
+            }
+            throw error;
+          }
+        }
         if (active) return;
         active = true;
+        if (roleDoc.data().role === "technician") startTechnicianSessionWatchers(user);
         panel.remove();
         const logout = document.createElement("button");
         logout.type = "button"; logout.className = "secondary-button auth-logout"; logout.textContent = "התנתק";
-        logout.addEventListener("click", () => signOut(auth));
+        logout.addEventListener("click", () => {
+          if (roleDoc.data().role === "technician") void endTechnicianSession({ release: true });
+          else void signOut(auth);
+        });
         const headerActions = document.querySelector(".header-actions");
         if (headerActions) headerActions.append(logout);
         else document.querySelector(".topbar").append(logout);
