@@ -35,12 +35,13 @@ function getDeviceId() {
   } catch { return ephemeralDeviceId; }
 }
 
-async function claimTechnicianDevice(uid, deviceId = getDeviceId()) {
+async function claimTechnicianDevice(uid, deviceId = getDeviceId(), { takeover = false } = {}) {
   const ref = technicianDeviceRef(uid);
-  await runTransaction(db, async (transaction) => {
+  return runTransaction(db, async (transaction) => {
     const current = await transaction.get(ref);
     const now = Date.now();
-    if (current.exists() && current.data().deviceId !== deviceId && current.data().expiresAt?.toMillis() > now) {
+    const displacedActiveDevice = current.exists() && current.data().deviceId !== deviceId && current.data().expiresAt?.toMillis() > now;
+    if (displacedActiveDevice && !takeover) {
       const error = new Error("החשבון כבר מחובר ממכשיר אחר. התנתק שם, או המתן עד שהחיבור יפוג, ואז נסה שוב.");
       error.code = "auth/device-already-active";
       throw error;
@@ -50,7 +51,20 @@ async function claimTechnicianDevice(uid, deviceId = getDeviceId()) {
       expiresAt: Timestamp.fromMillis(now + technicianDeviceLeaseMillis),
       updatedAt: Timestamp.fromMillis(now)
     });
+    return displacedActiveDevice;
   });
+}
+
+function showTechnicianSessionNotice(message) {
+  const notice = document.createElement("div");
+  notice.className = "session-takeover-notice";
+  notice.setAttribute("role", "status");
+  notice.setAttribute("aria-live", "polite");
+  notice.dir = "rtl";
+  notice.textContent = message;
+  Object.assign(notice.style, { position: "fixed", zIndex: "1000", top: "16px", left: "50%", transform: "translateX(-50%)", width: "min(560px, calc(100vw - 32px))", padding: "13px 18px", border: "1px solid #a5d5c0", borderRadius: "12px", background: "#edf9f2", color: "#15563d", boxShadow: "0 8px 28px #173b5d38", textAlign: "center", fontWeight: "700" });
+  document.body.append(notice);
+  setTimeout(() => notice.remove(), 9000);
 }
 
 async function releaseTechnicianDevice(uid, deviceId = getDeviceId()) {
@@ -223,6 +237,7 @@ export function gate(role) {
     let active = false;
     let resetSessionPending = false;
     let sessionEndMessage = "";
+    let sessionStartMessage = "";
     let technicianHeartbeat;
     let technicianIdleTimer;
     let technicianSessionUnsubscribe;
@@ -349,7 +364,10 @@ export function gate(role) {
             await signOut(auth);
             return;
           }
-          try { await claimTechnicianDevice(user.uid, trackedDeviceId); }
+          try {
+            const displacedActiveDevice = await claimTechnicianDevice(user.uid, trackedDeviceId, { takeover: true });
+            if (displacedActiveDevice) sessionStartMessage = "התחברת במכשיר הזה. החיבור במכשיר הקודם נותק.";
+          }
           catch (error) {
             if (error.code === "auth/device-already-active") {
               sessionEndMessage = error.message;
@@ -362,6 +380,7 @@ export function gate(role) {
         if (active) return;
         active = true;
         if (role === "technician-faults" || roleDoc.data().role === "technician") startTechnicianSessionWatchers(user);
+        if (sessionStartMessage) { showTechnicianSessionNotice(sessionStartMessage); sessionStartMessage = ""; }
         panel.remove();
         const logout = document.createElement("button");
         logout.type = "button"; logout.className = "secondary-button auth-logout"; logout.textContent = "התנתק";
