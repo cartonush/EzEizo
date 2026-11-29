@@ -50,30 +50,6 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/roles/$(uid)).data.role in ['technician', 'manager']
         && get(/databases/$(database)/documents/roles/$(uid)).data.get('active', true) == true);
     }
-    function validAircraftIdentity(data) {
-      return data.keys().hasAll(['aircraftNumber', 'avionicsBlock', 'location', 'shachInstalled', 'dnp', 'ewSuit', 'aviron', 'lru6', 'graniteAssembly', 'hb1', 'smInstalled', 'israelRoutes', 'rubidion', 'opps', 'secondString', 'redRadio', 'icp', 'cru', 'aircraft', 'updatedAt', 'updatedBy'])
-        && data.keys().hasOnly(['aircraftNumber', 'avionicsBlock', 'location', 'shachInstalled', 'dnp', 'ewSuit', 'aviron', 'lru6', 'graniteAssembly', 'hb1', 'smInstalled', 'israelRoutes', 'rubidion', 'opps', 'secondString', 'redRadio', 'icp', 'cru', 'aircraft', 'updatedAt', 'updatedBy'])
-        && data.aircraftNumber is string && data.aircraftNumber.size() <= 40
-        && data.avionicsBlock is string && data.avionicsBlock.size() <= 100
-        && data.location is string && data.location.size() <= 100
-        && data.shachInstalled is string && data.shachInstalled.size() <= 100
-        && data.dnp is string && data.dnp.size() <= 100
-        && data.ewSuit is string && data.ewSuit.size() <= 100
-        && data.aviron is string && data.aviron.size() <= 100
-        && data.lru6 is string && data.lru6.size() <= 100
-        && data.graniteAssembly is string && data.graniteAssembly.size() <= 100
-        && data.hb1 is string && data.hb1.size() <= 100
-        && data.smInstalled is string && data.smInstalled.size() <= 100
-        && data.israelRoutes is string && data.israelRoutes.size() <= 100
-        && data.rubidion is string && data.rubidion.size() <= 100
-        && data.opps is string && data.opps.size() <= 100
-        && data.secondString is string && data.secondString.size() <= 100
-        && data.redRadio is string && data.redRadio.size() <= 100
-        && data.icp is string && data.icp.size() <= 100
-        && data.cru is string && data.cru.size() <= 100
-        && data.aircraft is string && data.aircraft.size() <= 100
-        && data.updatedAt is string && data.updatedBy == request.auth.uid;
-    }
     function validEditLease(data, id) {
       return (hasRole('technician') || isManager())
         && data.keys().hasAll(['kind', 'formId', 'serial', 'ownerUid', 'ownerName', 'session', 'expiresAt'])
@@ -152,18 +128,12 @@ service cloud.firestore {
     match /roles/{uid} {
       allow get: if (request.auth != null && request.auth.uid == uid) || isOperator();
       allow list: if isOperator();
-      allow create: if isManager() && request.resource.data.keys().hasOnly(['role', 'name', 'email', 'personalNumber', 'firstName', 'lastName', 'workStage', 'magatCertified', 'department', 'serviceType', 'rank', 'license', 'lastRangeDate', 'towEscort', 'tractor', 'lastYaaDate', 'active', 'createdAt'])
+      allow create: if isManager() && request.resource.data.keys().hasOnly(['role', 'name', 'email', 'personalNumber', 'firstName', 'lastName', 'workStage', 'magatCertified', 'department', 'serviceType', 'rank', 'license', 'active', 'createdAt'])
         && request.resource.data.role == 'technician'
         && request.resource.data.active == true
         && request.resource.data.name is string
         && request.resource.data.get('workStage', '') in ['', '1', '7', '9', '11']
         && request.resource.data.get('magatCertified', false) is bool
-        && request.resource.data.get('lastRangeDate', '') is string && request.resource.data.get('lastRangeDate', '').size() <= 10
-        && (request.resource.data.get('lastRangeDate', '') == '' || request.resource.data.lastRangeDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'))
-        && request.resource.data.get('towEscort', '') in ['', 'כן', 'לא']
-        && request.resource.data.get('tractor', '') in ['', 'כן', 'לא']
-        && request.resource.data.get('lastYaaDate', '') is string && request.resource.data.get('lastYaaDate', '').size() <= 10
-        && (request.resource.data.get('lastYaaDate', '') == '' || request.resource.data.lastYaaDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'))
         && request.resource.data.email is string
         && (!request.resource.data.keys().hasAny(['personalNumber']) || validPersonalNumber(request.resource.data.personalNumber))
         && request.resource.data.createdAt is string;
@@ -179,7 +149,7 @@ service cloud.firestore {
         && validPersonalNumber(request.resource.data.personalNumber)
         && getAfter(/databases/$(database)/documents/personalNumbers/$(request.resource.data.personalNumber)).data.uid == uid;
       allow update: if isManager() && resource.data.role in ['technician', 'manager']
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'firstName', 'lastName', 'workStage', 'magatCertified', 'department', 'serviceType', 'rank', 'license', 'lastRangeDate', 'towEscort', 'tractor', 'lastYaaDate'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'firstName', 'lastName', 'workStage', 'magatCertified', 'department', 'serviceType', 'rank', 'license'])
         && request.resource.data.name == request.resource.data.firstName + ' ' + request.resource.data.lastName
         && request.resource.data.get('firstName', '') is string
         && request.resource.data.get('lastName', '') is string
@@ -187,12 +157,6 @@ service cloud.firestore {
         && request.resource.data.get('magatCertified', false) is bool
         && request.resource.data.get('department', '') is string
         && request.resource.data.get('serviceType', '') is string
-        && request.resource.data.get('lastRangeDate', '') is string && request.resource.data.get('lastRangeDate', '').size() <= 10
-        && (request.resource.data.get('lastRangeDate', '') == '' || request.resource.data.lastRangeDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'))
-        && request.resource.data.get('towEscort', '') in ['', 'כן', 'לא']
-        && request.resource.data.get('tractor', '') in ['', 'כן', 'לא']
-        && request.resource.data.get('lastYaaDate', '') is string && request.resource.data.get('lastYaaDate', '').size() <= 10
-        && (request.resource.data.get('lastYaaDate', '') == '' || request.resource.data.lastYaaDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'))
         && request.resource.data.get('rank', '') in ['', 'טוראי', 'רבט', 'סמל', 'סמר', 'רסל', 'רסר', 'רסמ', 'רסב', 'רנג', 'סגם', 'סגן', 'סרן', 'רסן']
         && request.resource.data.get('license', 'אין') in ['אין', 'אוטומטי', 'ידני'];
       allow delete: if false;
@@ -251,11 +215,6 @@ service cloud.firestore {
         && request.resource.data.updatedAt is string
         && request.resource.data.updatedBy == request.auth.uid;
       allow delete: if false;
-    }
-    match /aircraftIdentity/{id} {
-      allow get, list: if isOperator();
-      allow create, update: if isManager() && validAircraftIdentity(request.resource.data);
-      allow delete: if isManager();
     }
     match /systemCatalog/{id} {
       allow get, list: if isManager() || hasRole('technician');
