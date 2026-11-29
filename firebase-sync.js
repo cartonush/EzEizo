@@ -1,7 +1,7 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js";
 import { DEFAULT_TOOLS } from "./tool-catalog.js?v=1.9.23";
 import { getAuth, onAuthStateChanged, getIdTokenResult, signInWithEmailAndPassword, createUserWithEmailAndPassword, setPersistence, inMemoryPersistence, deleteUser, signOut } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
-import { getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, onSnapshot, query, where, runTransaction, Timestamp, deleteField } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+import { getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, deleteDoc, onSnapshot, query, where, runTransaction, Timestamp, deleteField } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-functions.js";
 
 const firebaseConfig = {
@@ -760,7 +760,7 @@ export async function createTechnician(name, email, password, personalNumber, pr
     await runTransaction(db, async (transaction) => {
       const numberRef = doc(db, "personalNumbers", personalNumber);
       if ((await transaction.get(numberRef)).exists()) throw new Error("המספר האישי כבר משויך למשתמש אחר.");
-      transaction.set(doc(db, "roles", createdUser.uid), { role: "technician", name: name.trim(), email: email.trim(), personalNumber, firstName: profile.firstName || "", lastName: profile.lastName || "", workStage: profile.workStage || "", magatCertified: profile.magatCertified === true, department: profile.department || "", serviceType: profile.serviceType || "", rank: profile.rank || "", license: profile.license || "אין", active: true, createdAt: new Date().toISOString() });
+      transaction.set(doc(db, "roles", createdUser.uid), { role: "technician", name: name.trim(), email: email.trim(), personalNumber, firstName: profile.firstName || "", lastName: profile.lastName || "", workStage: profile.workStage || "", magatCertified: profile.magatCertified === true, department: profile.department || "", serviceType: profile.serviceType || "", rank: profile.rank || "", license: profile.license || "אין", lastRangeDate: profile.lastRangeDate || "", towEscort: profile.towEscort || "", tractor: profile.tractor || "", lastYaaDate: profile.lastYaaDate || "", active: true, createdAt: new Date().toISOString() });
       transaction.set(numberRef, { uid: createdUser.uid });
     });
     return createdUser.uid;
@@ -788,11 +788,32 @@ export async function setTechnicianPersonalNumber(uid, personalNumber) {
 }
 
 export async function updateAccountProfile(uid, profile) {
-  const fields = ["firstName", "lastName", "workStage", "department", "serviceType", "rank", "license"];
+  const fields = ["firstName", "lastName", "workStage", "department", "serviceType", "rank", "license", "lastRangeDate", "towEscort", "tractor", "lastYaaDate"];
   const changes = Object.fromEntries(fields.map((key) => [key, String(profile[key] || "").trim().slice(0, 80)]));
   if (!changes.firstName || !changes.lastName) throw new Error("יש להזין שם ושם משפחה.");
   if (!["", "1", "7", "9", "11"].includes(changes.workStage)) throw new Error("שלב העבודה אינו תקין.");
+  if (!["", "כן", "לא"].includes(changes.towEscort) || !["", "כן", "לא"].includes(changes.tractor)) throw new Error("יש לבחור כן או לא לערכי ההסמכה.");
+  for (const field of ["lastRangeDate", "lastYaaDate"]) if (changes[field] && !/^\d{4}-\d{2}-\d{2}$/.test(changes[field])) throw new Error("יש להזין תאריך תקין.");
   await updateDoc(doc(db, "roles", uid), { ...changes, magatCertified: profile.magatCertified === true, name: `${changes.firstName} ${changes.lastName}` });
+}
+
+const AIRCRAFT_IDENTITY_FIELDS = ["aircraftNumber", "avionicsBlock", "location", "shachInstalled", "dnp", "ewSuit", "aviron", "lru6", "graniteAssembly", "hb1", "smInstalled", "israelRoutes", "rubidion", "opps", "secondString", "redRadio", "icp", "cru", "aircraft"];
+export function watchAircraftIdentities(onChange, onError) {
+  return onSnapshot(collection(db, "aircraftIdentity"), (snapshot) => onChange(snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() }))), onError);
+}
+function normalizedAircraftIdentity(data, managerUid) {
+  return { ...Object.fromEntries(AIRCRAFT_IDENTITY_FIELDS.map((field) => [field, String(data[field] || "").trim().slice(0, field === "aircraftNumber" ? 40 : 100)])), updatedAt: new Date().toISOString(), updatedBy: managerUid };
+}
+export async function createAircraftIdentity(data, managerUid) {
+  const ref = doc(collection(db, "aircraftIdentity"));
+  await setDoc(ref, normalizedAircraftIdentity(data, managerUid));
+  return ref.id;
+}
+export async function updateAircraftIdentity(id, data, managerUid) {
+  await updateDoc(doc(db, "aircraftIdentity", id), normalizedAircraftIdentity(data, managerUid));
+}
+export async function deleteAircraftIdentity(id) {
+  await deleteDoc(doc(db, "aircraftIdentity", id));
 }
 
 export async function updateOpenIssueDefinition(id, sheet, team, session) {
