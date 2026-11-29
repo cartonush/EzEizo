@@ -91,6 +91,24 @@ service cloud.firestore {
       return ownsEditLock(lockId)
         && get(/databases/$(database)/documents/editLocks/$(lockId)).data.formId == issueId;
     }
+    function validTechnicianDeviceSession(data, uid) {
+      return hasRole('technician')
+        && request.auth.uid == uid
+        && data.keys().hasAll(['deviceId', 'expiresAt', 'updatedAt'])
+        && data.keys().hasOnly(['deviceId', 'expiresAt', 'updatedAt'])
+        && data.deviceId is string && data.deviceId.size() >= 20 && data.deviceId.size() <= 100
+        && data.expiresAt is timestamp && data.expiresAt > request.time
+        && data.expiresAt <= request.time + duration.value(6, 'm')
+        && data.updatedAt is timestamp;
+    }
+    match /loginSessions/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid && hasRole('technician');
+      allow list: if false;
+      allow create: if validTechnicianDeviceSession(request.resource.data, uid);
+      allow update: if validTechnicianDeviceSession(request.resource.data, uid)
+        && (resource.data.deviceId == request.resource.data.deviceId || resource.data.expiresAt <= request.time);
+      allow delete: if request.auth != null && request.auth.uid == uid && hasRole('technician');
+    }
     match /editLocks/{id} {
       allow get: if isOperator() || hasRole('technician');
       allow list: if false;
