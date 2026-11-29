@@ -329,7 +329,7 @@ export function gate(role) {
           getDoc(roleRef),
           new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 15000))
         ]);
-        const allowed = role === "operations" ? roleDoc.data()?.role === "manager" || (roleDoc.data()?.role === "technician" && roleDoc.data()?.magatCertified === true) : roleDoc.data()?.role === role;
+        const allowed = role === "operations" ? roleDoc.data()?.role === "manager" || (roleDoc.data()?.role === "technician" && roleDoc.data()?.magatCertified === true) : role === "technician-faults" ? ["technician", "manager"].includes(roleDoc.data()?.role) : roleDoc.data()?.role === role;
         if (!allowed || roleDoc.data()?.active === false) {
           panel.hidden = false;
           showSetup(user, "המשתמש אינו מורשה גישה.");
@@ -340,7 +340,7 @@ export function gate(role) {
           if (Math.floor(new Date(token.authTime).getTime() / 1000) < Math.ceil(new Date(roleDoc.data().passwordResetAt).getTime() / 1000)) { resetSessionPending = true; await signOut(auth); return; }
           requireNewPassword(user); return;
         }
-        if (roleDoc.data().role === "technician") {
+        if (role === "technician-faults" || roleDoc.data().role === "technician") {
           const lastActivity = getTechnicianLastActivity(user.uid);
           if (lastActivity && Date.now() - lastActivity >= technicianIdleTimeoutMillis) {
             sessionEndMessage = "נותקת לאחר שעה ללא פעילות. התחבר מחדש כדי להמשיך.";
@@ -361,19 +361,19 @@ export function gate(role) {
         }
         if (active) return;
         active = true;
-        if (roleDoc.data().role === "technician") startTechnicianSessionWatchers(user);
+        if (role === "technician-faults" || roleDoc.data().role === "technician") startTechnicianSessionWatchers(user);
         panel.remove();
         const logout = document.createElement("button");
         logout.type = "button"; logout.className = "secondary-button auth-logout"; logout.textContent = "התנתק";
         logout.addEventListener("click", () => {
-          if (roleDoc.data().role === "technician") void endTechnicianSession({ release: true });
+          if (role === "technician-faults" || roleDoc.data().role === "technician") void endTechnicianSession({ release: true });
           else void signOut(auth);
         });
         const headerActions = document.querySelector(".header-actions");
         if (headerActions) headerActions.append(logout);
         else document.querySelector(".topbar").append(logout);
         onSnapshot(doc(db, "roles", user.uid), (snapshot) => {
-          const stillAllowed = role === "operations" ? snapshot.data()?.role === "manager" || (snapshot.data()?.role === "technician" && snapshot.data()?.magatCertified === true) : snapshot.data()?.role === role;
+          const stillAllowed = role === "operations" ? snapshot.data()?.role === "manager" || (snapshot.data()?.role === "technician" && snapshot.data()?.role === "magatCertified") : role === "technician-faults" ? ["technician", "manager"].includes(snapshot.data()?.role) : snapshot.data()?.role === role;
           if (!snapshot.exists() || snapshot.data().active === false || !stillAllowed || snapshot.data().passwordResetRequired === true || (role === "operations" && (snapshot.data().role === "manager") !== (roleDoc.data().role === "manager"))) location.reload();
         }, () => { main.hidden = true; location.reload(); });
         resolve({ uid: user.uid, email: user.email, name: roleDoc.data().name || "", isFullManager: roleDoc.data().role === "manager" });
