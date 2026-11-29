@@ -1,5 +1,5 @@
 import "../sheet-data.js?v=1.7.6";
-import { gate, revealApp, watchIssues, refreshManagerIssues, watchKeyLoads, watchAccounts, setAttendanceStatus, createIssue, createAssignedIssues, createManualIssue, createTechnician, setTechnicianPersonalNumber, updateAccountProfile, resetUserPassword, updateOpenIssueDefinition, setTechnicianActive, deleteTechnicianPermanently, assignIssue, appendIssueManagerNote, cancelIssueDispatch } from "../firebase-sync.js?v=1.9.52";
+import { gate, revealApp, watchIssues, refreshManagerIssues, watchKeyLoads, watchAccounts, setAttendanceStatus, createIssue, createAssignedIssues, createManualIssue, createTechnician, setTechnicianPersonalNumber, updateAccountProfile, resetUserPassword, updateOpenIssueDefinition, setTechnicianActive, deleteTechnicianPermanently, assignIssue, appendIssueManagerNote, cancelIssueDispatch } from "../firebase-sync.js?v=1.9.53";
 import { SQUADRONS, SYSTEMS, COMPONENTS_BY_SYSTEM, WORKSHOPS, EW_SYSTEMS, validateCatalogSelection } from "./catalog.js?v=1.9.0";
 import { initCatalogAdmin } from "./catalog-admin.js?v=1.9.33";
 import { initCatalogView } from "./catalog-view.js?v=1.9.33";
@@ -9,13 +9,13 @@ import { createEditLock } from "../edit-lock.js?v=1.9.23";
 import { initKeyPages } from "../keys/app.js?v=1.9.47";
 import { initReports, updateReportData, initAircraftConstants, constantsForAircraft, closeConstantsEditor } from "./management-pages.js?v=1.9.43";
 import { FAULT_FILTERS, ORIGINS, filterIssues, componentHistory } from "./fault-taxonomy.js?v=1.8.0";
-import { renderAttendance, REGULAR_RANKS, PERMANENT_RANKS, LICENSES, DEPARTMENTS, WORK_STAGES, SERVICE_TYPES, permanentService } from "./attendance.js?v=1.9.52";
+import { renderAttendance, REGULAR_RANKS, PERMANENT_RANKS, LICENSES, DEPARTMENTS, WORK_STAGES, SERVICE_TYPES, permanentService } from "./attendance.js?v=1.9.53";
 import { initDuties, updateDutyPeople } from "./duties.js?v=1.9.48";
 import { issueWorkStage, renderWorkStatus } from "./work-status.js?v=1.9.47";
 import { makeSquadronEmblem } from "../squadron-emblems.js?v=1.9.19";
 import { enhanceManagerPickers, enhanceSelectPicker } from "./search-pickers.js?v=1.9.43";
 import { initToolAdmin } from "./tool-admin.js?v=1.9.33";
-import { initMagatPages, updateMagatPageData } from "./magat-pages.js?v=1.9.52";
+import { initMagatPages, updateMagatPageData } from "./magat-pages.js?v=1.9.53";
 
 const managerUser = await gate("operations");
 const fullManager = managerUser.isFullManager;
