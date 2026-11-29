@@ -1,4 +1,4 @@
-import { watchDutyAssignments, saveDutyAssignment } from "../firebase-sync.js?v=1.9.23";
+import { watchDutyAssignments, saveDutyAssignment } from "../firebase-sync.js?v=1.9.48";
 
 export const DUTY_DAYS = ["יום ראשון", "יום שני", "יום שלישי", "יום רביעי", "יום חמישי", "יום שישי"];
 export const DUTY_ROLES = [
@@ -19,9 +19,23 @@ export function startOfWeek(date) { const start = new Date(date.getFullYear(), d
 const key = (day, role) => `${day}_${role}`;
 const nameOf = (uid) => accounts.find((person) => person.uid === uid)?.name || "משתמש לא זמין";
 function showStatus(message, error = false) { feedback.textContent = message; feedback.dataset.state = error ? "error" : ""; }
+function jerusalemDate() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
+function jerusalemHour() { return Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).find((part) => part.type === "hour")?.value || 0); }
+function updateDayHighlights() {
+  const today = jerusalemDate(), morning = jerusalemHour() < 12;
+  root.querySelectorAll("[data-duty-date]").forEach((element) => {
+    const isToday = element.dataset.dutyDate === today;
+    element.classList.toggle("duty-today", isToday);
+    if (element.tagName === "TD") {
+      const isMorningRole = ["morningDriver", "morningTools"].includes(element.dataset.dutyRole);
+      const isDayRole = ["dayDriver", "dayTools"].includes(element.dataset.dutyRole);
+      element.classList.toggle("duty-current-shift", isToday && (morning ? isMorningRole : isDayRole));
+    }
+  });
+}
 
 function personPicker(day, role, slot, selected, otherUid) {
-  const picker = document.createElement("details"); picker.className = "duty-picker";
+  const picker = document.createElement("details"); picker.className = `duty-picker ${selected ? "duty-assigned" : "duty-unassigned"}`;
   if (day >= 4) picker.classList.add("duty-picker-left");
   const summary = document.createElement("summary"); summary.textContent = selected ? nameOf(selected) : slot ? "בחר אדם שני" : "בחר טכנאי";
   summary.setAttribute("aria-label", `${DUTY_DAYS[day]} · ${DUTY_ROLES.find(([id]) => id === role)[1]}${slot ? ` · אדם ${slot + 1}` : ""}: ${summary.textContent}`);
@@ -46,6 +60,7 @@ function personPicker(day, role, slot, selected, otherUid) {
     if (new Set(next.filter(Boolean)).size !== next.filter(Boolean).length) { showStatus("יש לבחור שני אנשים שונים לצוות מוסך.", true); return; }
     picker.open = false;
     summary.textContent = uid ? nameOf(uid) : slot ? "בחר אדם שני" : "בחר טכנאי";
+    picker.classList.toggle("duty-assigned", Boolean(uid)); picker.classList.toggle("duty-unassigned", !uid);
     picker.classList.add("duty-saving");
     try { await saveDutyAssignment(isoDate(week), String(day), role, next); showStatus("השיבוץ נשמר."); }
     catch (error) { showStatus(`שמירת השיבוץ נכשלה: ${error.message}`, true); render(); }
@@ -63,20 +78,21 @@ function render() {
   root.replaceChildren();
   const table = document.createElement("table"); table.className = "duties-table";
   const head = document.createElement("thead"), header = document.createElement("tr");
-  for (const text of ["תפקיד", ...DUTY_DAYS]) { const th = document.createElement("th"); th.textContent = text; header.append(th); }
+  for (const [day, text] of DUTY_DAYS.entries()) { const th = document.createElement("th"); th.textContent = text; th.dataset.dutyDate = isoDate(addDays(week, day)); header.append(th); }
+  const roleHeader = document.createElement("th"); roleHeader.textContent = "תפקיד"; header.prepend(roleHeader);
   head.append(header);
   const body = document.createElement("tbody");
   for (const [role, title, count] of DUTY_ROLES) {
     const row = document.createElement("tr"), name = document.createElement("th"); name.scope = "row"; name.textContent = title; row.append(name);
     for (let day = 0; day < DUTY_DAYS.length; day++) {
-      const cell = document.createElement("td"); cell.dataset.label = DUTY_DAYS[day];
+      const cell = document.createElement("td"); cell.dataset.label = DUTY_DAYS[day]; cell.dataset.dutyDate = isoDate(addDays(week, day)); cell.dataset.dutyRole = role;
       const selected = assignments.get(key(day, role))?.assignees || [];
       for (let slot = 0; slot < count; slot++) cell.append(personPicker(day, role, slot, selected[slot] || "", selected[1 - slot] || ""));
       row.append(cell);
     }
     body.append(row);
   }
-  table.append(head, body); root.append(table);
+  table.append(head, body); root.append(table); updateDayHighlights();
 }
 
 function subscribe() {
@@ -86,6 +102,7 @@ function subscribe() {
   }, (error) => showStatus(`טעינת התורנויות נכשלה: ${error.message}`, true));
 }
 export function initDuties() {
+  setInterval(updateDayHighlights, 60_000);
   document.querySelector("#duties-prev").addEventListener("click", () => { week = addDays(week, -7); subscribe(); });
   document.querySelector("#duties-next").addEventListener("click", () => { week = addDays(week, 7); subscribe(); });
   document.querySelector("#duties-today").addEventListener("click", () => { week = startOfWeek(new Date()); subscribe(); });
