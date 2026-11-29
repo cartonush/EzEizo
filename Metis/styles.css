@@ -246,6 +246,12 @@ main:has(#view-work-status:not([hidden])) { width: min(1460px, calc(100% - 32px)
 .duties-table th, .duties-table td { padding: 9px; border: 1px solid #d9e5ea; border-radius: 8px; text-align: center; background: #f8fbfd; }
 .duties-table thead th { width: calc((100% - 130px) / 6); background: #e4eff5; color: #173b5d; }
 .duties-table thead th:first-child { width: 130px; }
+.duties-table thead th.duty-today { background: #cfe8ff; border-color: #8fc7ed; color: #16476a; }
+.duties-table td.duty-today { background: #edf6ff; border-color: #b9d8f0; }
+.duties-table td.duty-current-shift { box-shadow: inset 0 0 0 2px #73b8e5; }
+.duty-picker.duty-unassigned summary { border-color: #ecc3c3; background: #fff0f0; color: #713b3b; }
+.duty-picker.duty-assigned summary { border-color: #bfdfc6; background: #eaf7ed; color: #28583a; }
+.duty-current-shift .duty-picker summary { border-color: #74b7df; box-shadow: 0 0 0 1px #74b7df; }
 .duties-table tbody th { width: auto; background: #eaf3f7; color: #173b5d; }
 .duty-picker { position: relative; min-width: 0; margin: 2px 0; text-align: right; }
 .duty-picker summary { min-height: 34px; padding: 7px 9px; border: 1px solid #b9d3df; border-radius: 8px; background: #fff; color: #17415f; cursor: pointer; overflow-wrap: anywhere; list-style-position: inside; }
