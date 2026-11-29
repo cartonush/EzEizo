@@ -1,8 +1,9 @@
 import "./sheet-data.js?v=1.7.6";
-import { gate, revealApp, watchIssues, watchKeyLoads, watchComponents, watchToolCatalog, refreshTechnicianTasks, getIssue, startIssueWork, saveInitialIntake, addToolIntake, submitForReview, saveIssueWorkDraft, approveIssue, reopenIssue, updateClosedIssueReview } from "./firebase-sync.js?v=1.9.58";
+import { gate, revealApp, watchIssues, watchKeyLoads, watchComponents, watchToolCatalog, refreshTechnicianTasks, getIssue, startIssueWork, saveInitialIntake, addToolIntake, submitForReview, saveIssueWorkDraft, approveIssue, reopenIssue, updateClosedIssueReview } from "./firebase-sync.js?v=1.9.59";
 import { attachSignaturePad } from "./signature-canvas.js?v=1.9.31";
 import { validateTreatment } from "./mechanic-validation.js?v=1.9.39";
 import { attachTimeNow } from "./time-now.js?v=1.7.6";
+import { startHeaderDateTime } from "./header-datetime.js?v=1.9.59";
 import { issueTimeline } from "./lifecycle.js?v=1.9.23";
 import { createEditLock } from "./edit-lock.js?v=1.9.23";
 import { initCatalogView } from "./Metis/catalog-view.js?v=1.9.33";
@@ -17,6 +18,7 @@ const currentUser = await gate(managerClosedView ? "operations" : "technician-fa
 if (!managerClosedView) watchToolCatalog((items) => updateToolCatalog(items), () => {});
 const connectedUser = document.querySelector("#connected-user");
 if (connectedUser) connectedUser.textContent = currentUser.name || (managerClosedView ? "מטיס" : "טכנאי");
+startHeaderDateTime();
 const openToolIntakePopup = managerClosedView ? () => {} : initToolIntakePopup(currentUser);
 const openKeyToolIntakePopup = managerClosedView ? () => {} : initKeyToolIntakePopup(currentUser);
 let cloudIssues = [];
