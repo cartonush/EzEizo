@@ -93,54 +93,6 @@ function renderDailyPreview() {
   }
 }
 
-function toolsForDate(date) {
-  const events = [];
-  const addItems = (items, source, serial, aircraft, stage, at) => {
-    if (dateKey(at) !== date) return;
-    for (const item of items || []) {
-      if (!item?.toolNumber?.trim() && !item?.toolName?.trim()) continue;
-      events.push({ at, source, serial: serial || "—", aircraft: aircraft || "—", stage, toolNumber: item.toolNumber || "—", toolName: item.toolName || "—", notes: item.notes || "" });
-    }
-  };
-  for (const issue of issues) {
-    const plane = `טייסת ${issue.sheet?.squadron || "—"} · מטוס ${issue.sheet?.aircraft || "—"}`;
-    addItems(issue.intake?.tools, `תקלה · ${plane}`, issue.sheet?.serial, plane, "קליטה ראשונית", issue.intake?.at || issue.createdAt);
-    for (const batch of issue.toolIntakes || []) addItems(batch.tools, `תקלה · ${plane}`, issue.sheet?.serial, plane, "תוספת לציוד", batch.at);
-    const finalState = issue.closed?.state;
-    if (finalState?.toolsEnabled) addItems(finalState.tools, `תקלה · ${plane}`, issue.sheet?.serial, plane, finalState.finalEnabled ? "החזרה / ביקורת יציאה" : "ציוד בדוח העבודה", issue.closed?.record?.closedAt || finalState.closedAt || issue.reviewedAt || issue.createdAt);
-    const draft = issue.workDraft?.state;
-    if (draft?.toolsEnabled && issue.status === "open") addItems(draft.tools, `תקלה · ${plane}`, issue.sheet?.serial, plane, "ציוד בטיוטת עבודה", issue.workDraft.savedAt);
-    if (issue.manualDetails?.tools?.length) addItems(issue.manualDetails.tools, `תקלה · ${plane}`, issue.sheet?.serial, plane, "טופס ידני", issue.manualUpdatedAt || issue.createdAt);
-  }
-  for (const load of keyLoads) {
-    const plane = `טייסת ${load.squadron || "—"} · ${load.aircraftIds?.join(", ") || "מטוסים בטופס"}`;
-    addItems(load.intake?.tools, "הטענת מפתחות", load.serial, plane, "קליטה ראשונית", load.intake?.at || load.createdAt);
-    for (const batch of load.toolIntakes || []) addItems(batch.tools, "הטענת מפתחות", load.serial, plane, "תוספת לציוד", batch.at);
-    if (load.work?.toolsEnabled) addItems(load.work.tools, "הטענת מפתחות", load.serial, plane, load.work.finalEnabled ? "החזרה / ביקורת יציאה" : "ציוד בדוח העבודה", load.completedAt || load.date);
-    if (load.workDraft?.state?.toolsEnabled && load.status === "open") addItems(load.workDraft.state.tools, "הטענת מפתחות", load.serial, plane, "ציוד בטיוטת עבודה", load.workDraft.savedAt);
-  }
-  return events.sort((a, b) => String(a.at || "").localeCompare(String(b.at || "")) || a.toolNumber.localeCompare(b.toolNumber, "he"));
-}
-
-function renderDailyToolsPreview() {
-  const date = $("#daily-tools-date")?.value, root = $("#daily-tools-preview");
-  if (!date || !root) return;
-  const events = toolsForDate(date); root.replaceChildren();
-  root.append(node("p", `${prettyDate(date)} · ${events.length} תנועות כלים`, "daily-report-count"));
-  if (!events.length) { root.append(node("p", "לא נמצאו תנועות כלים בתאריך שנבחר.")); return; }
-  const table = document.createElement("table"); table.className = "daily-tools-table";
-  const header = document.createElement("tr");
-  for (const title of ["שעה", "מקור", "מספר טופס", "מטוס", "מספר כלי", "שם כלי", "תנועה", "הערות"]) header.append(node("th", title));
-  const thead = document.createElement("thead"); thead.append(header);
-  const body = document.createElement("tbody");
-  for (const event of events) {
-    const row = document.createElement("tr");
-    for (const value of [event.at ? new Date(event.at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }) : "—", event.source, event.serial, event.aircraft, event.toolNumber, event.toolName, event.stage, event.notes || "—"]) row.append(node("td", value));
-    body.append(row);
-  }
-  table.append(thead, body); root.append(table);
-}
-
 function printDailyReport() {
   const date = $("#daily-report-date").value;
   if (date < $("#daily-report-date").min || date > $("#daily-report-date").max) { $("#daily-report-status").textContent = "אפשר להפיק דוח מהיום ועד שישה ימים לאחור בלבד."; return; }
@@ -163,35 +115,14 @@ function printDailyReport() {
   $("#daily-report-status").textContent = `נפתח דוח עם ${daily.length} תקלות. בחלון ההדפסה ניתן לבחור ״שמירה כ־PDF״.`;
 }
 
-function printDailyToolsReport() {
-  const date = $("#daily-tools-date").value;
-  if (date < $("#daily-tools-date").min || date > $("#daily-tools-date").max) { $("#daily-tools-status").textContent = "אפשר להפיק דוח מהיום ועד שישה ימים לאחור בלבד."; return; }
-  const events = toolsForDate(date);
-  if (!events.length) { $("#daily-tools-status").textContent = "אין תנועות כלים לתאריך שבחרת."; return; }
-  const popup = window.open("", "_blank");
-  if (!popup) { $("#daily-tools-status").textContent = "הדפדפן חסם את חלון ההדפסה. אפשר לאפשר חלונות קופצים ולנסות שוב."; return; }
-  const rows = events.map((event) => `<tr><td>${escapeHtml(event.at ? new Date(event.at).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }) : "—")}</td><td>${escapeHtml(event.source)}</td><td>${escapeHtml(event.serial)}</td><td>${escapeHtml(event.aircraft)}</td><td>${escapeHtml(event.toolNumber)}</td><td>${escapeHtml(event.toolName)}</td><td>${escapeHtml(event.stage)}</td><td>${escapeHtml(event.notes || "—")}</td></tr>`).join("");
-  popup.document.open();
-  popup.document.write(`<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><title>סוף יום כלים · ${escapeHtml(prettyDate(date))}</title><style>body{font:13px Arial,sans-serif;color:#172d40;margin:14mm}h1{font-size:21px}p{margin:8px 0 16px}table{width:100%;border-collapse:collapse}th,td{padding:7px;border:1px solid #738896;text-align:right;vertical-align:top}th{background:#eaf2f6}tbody tr:nth-child(even){background:#f6fafc}@media print{body{margin:10mm}}</style><h1>דוחות מג״ת · סוף יום כלים · ${escapeHtml(prettyDate(date))}</h1><p>${events.length} תנועות כלים · טפסי תקלות והטענות מפתחות</p><table><thead><tr><th>שעה</th><th>מקור</th><th>מספר טופס</th><th>מטוס</th><th>מספר כלי</th><th>שם כלי</th><th>תנועה</th><th>הערות</th></tr></thead><tbody>${rows}</tbody></table><script>window.addEventListener('load',()=>setTimeout(()=>window.print(),250))<\/script></html>`);
-  popup.document.close();
-  $("#daily-tools-status").textContent = `נפתח דוח עם ${events.length} תנועות. בחלון ההדפסה ניתן לבחור ״שמירה כ־PDF״.`;
-}
-
-function setRecentDateRange(input) {
-  if (!input) return;
-  const today = dateKey(new Date()), oldest = new Date(); oldest.setDate(oldest.getDate() - 6);
-  input.min = dateKey(oldest); input.max = today; input.value = today;
-}
-
 export function initMagatPages() {
   const input = $("#daily-report-date");
   if (input) {
-    setRecentDateRange(input);
+    const today = dateKey(new Date()), oldestDate = new Date(); oldestDate.setDate(oldestDate.getDate() - 6);
+    input.max = today; input.min = dateKey(oldestDate); input.value = today;
     input.addEventListener("change", () => { renderDailyPreview(); });
     $("#daily-report-print").addEventListener("click", printDailyReport);
   }
-  const toolsInput = $("#daily-tools-date");
-  if (toolsInput) { setRecentDateRange(toolsInput); toolsInput.addEventListener("change", renderDailyToolsPreview); $("#daily-tools-print").addEventListener("click", printDailyToolsReport); }
   renderMagatPages();
 }
 
@@ -201,4 +132,4 @@ export function updateMagatPageData({ faults, loads } = {}) {
   renderMagatPages();
 }
 
-function renderMagatPages() { renderPermitTracking(); renderDailyPreview(); renderDailyToolsPreview(); }
+function renderMagatPages() { renderPermitTracking(); renderDailyPreview(); }
