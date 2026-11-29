@@ -62,6 +62,7 @@
 .history-description, .history-unit-note { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
 .history-unit-note { padding: 8px; border-inline-start: 3px solid #68afa7; background: #eff9f6; border-radius: 6px; }
 @media (max-width: 600px) { .history-search-fields { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 460px) { .technician-profile-name-fields { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 760px) { .review-columns, .review-filter-grid { grid-template-columns: 1fr; } .review-columns > .review-column:last-child { grid-column: auto; } }
 @media (max-width: 400px) { .review-date-field { grid-template-columns: minmax(0, 1fr); } }
 .manager-grid .input-field input { height: 43px; }
@@ -96,6 +97,15 @@
 .technician-directory-table th:last-child { width: 115px; }
 .technician-directory-table input { min-width: 0; max-width: 100%; }
 .technician-directory-table td { overflow-wrap: anywhere; }
+.technician-directory-list { display: grid; gap: 12px; }
+.technician-profile-card { display: grid; gap: 12px; padding: 14px; border: 1px solid #d6e2e8; border-radius: 12px; background: #fff; }
+.technician-profile-name-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.technician-profile-details { min-width: 0; padding: 10px 12px; border: 1px solid #dce6eb; border-radius: 10px; background: #f8fbfd; }
+.technician-profile-details > summary { cursor: pointer; color: #173b5d; font-weight: 800; }
+.technician-profile-details[open] > summary { margin-bottom: 12px; }
+.technician-profile-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px; }
+.technician-profile-fields input, .technician-profile-fields select, .technician-profile-name-fields input { box-sizing: border-box; width: 100%; min-width: 0; max-width: none; min-height: 42px; }
+.technician-profile-card > .secondary-button { justify-self: start; }
 .directory-table .secondary-button { white-space: nowrap; }
 .directory-table:has(#systems-table), .directory-table:has(#components-table) { table-layout: fixed; }
 .directory-table:has(#systems-table) th:last-child, .directory-table:has(#components-table) th:last-child { width: 110px; }
@@ -148,6 +158,27 @@
 .attendance-table td[data-label="נוכחות"] { min-width: 110px; }
 .attendance-table select { width: 100%; min-width: 0; padding: 7px 5px; border: 1px solid #adc4d0; border-radius: 8px; background: #fff; color: #173b5d; font: inherit; }
 .attendance-table select:disabled { opacity: .6; }
+.attendance-filter-panel { margin: 14px 0 20px; padding: 12px; border: 1px solid #cbdce5; border-radius: 12px; background: #f8fbfd; }
+.attendance-filter-panel > summary { cursor: pointer; color: #173b5d; font-weight: 800; }
+.attendance-filter-panel > .input-field { max-width: 420px; margin-block: 12px; }
+.attendance-filter-panel input[type="search"] { width: 100%; box-sizing: border-box; }
+.attendance-filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 10px; margin-block: 10px; }
+.attendance-filter-grid fieldset { display: grid; align-content: start; gap: 5px; margin: 0; padding: 10px; border: 1px solid #d6e2e8; border-radius: 9px; background: #fff; }
+.attendance-filter-grid legend { color: #173b5d; font-size: 13px; font-weight: 800; }
+.attendance-filter-grid label { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.attendance-filter-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.permit-tracking-table { width: 100%; min-width: 760px; border-collapse: collapse; }
+.permit-tracking-table th, .permit-tracking-table td { padding: 9px; border-bottom: 1px solid #dce6eb; text-align: right; vertical-align: top; }
+.permit-fault-row td { padding-top: 0; color: #536a79; font-size: 12px; }
+.permit-tracking-table tbody tr:nth-child(4n+1) { background: #f6fafc; }
+.daily-report-controls { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin-block: 14px; }
+.daily-report-controls .input-field { min-width: 210px; }
+.daily-report-controls input { width: 100%; box-sizing: border-box; }
+.daily-report-count { color: #40576a; font-weight: 700; }
+.daily-report-entry { display: grid; gap: 6px; margin-block: 10px; padding: 12px; border: 1px solid #d6e2e8; border-radius: 10px; background: #fff; }
+.daily-report-entry h3, .daily-report-entry p { margin: 2px 0; }
+.daily-report-notes-label { font-weight: 800; }
+.daily-report-notes-space { min-height: 48px; border-bottom: 1px solid #8ea0aa; }
 @media (max-width: 620px) {
   .attendance-table { min-width: 0; }
   .attendance-table thead { display: none; }
