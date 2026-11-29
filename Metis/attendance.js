@@ -17,6 +17,82 @@ const rankIndex = (rank) => { const index = RANK_ORDER.indexOf(rank); return ind
 const nameSort = (a, b) => (a.name || "").localeCompare(b.name || "", "he");
 export const permanentService = (value) => /קבע/.test(value || "");
 
+const ATTENDANCE_FILTERS = [
+  ["נוכחות", "attendanceStatus", ATTENDANCE_STATUSES.map(([name]) => name)],
+  ["שלב עבודה", "workStage", ["1", "7", "9", "11"]],
+  ["הסמכת מג״ת", "magatCertified", [["מוסמך", "true"], ["ללא הסמכה", "false"]]],
+  ["מחלקה", "department", DEPARTMENTS],
+  ["סוג שירות", "serviceType", SERVICE_TYPES],
+  ["דרגה", "rank", [...new Set([...REGULAR_RANKS, ...PERMANENT_RANKS])]],
+  ["רישיון", "license", LICENSES]
+];
+let attendanceFilters = {};
+let latestAttendanceAccounts = [];
+let onAttendanceStatusChange = () => {};
+
+function filteredPeople(accounts) {
+  const search = (attendanceFilters.search || "").trim().toLocaleLowerCase("he");
+  return accounts.filter((person) => {
+    if (person.deleted || person.active === false) return false;
+    const parts = (person.name || "").trim().split(/\s+/);
+    const values = {
+      attendanceStatus: person.attendanceStatus || "נוכח",
+      workStage: String(person.workStage || ""),
+      magatCertified: String(person.magatCertified === true),
+      department: person.department || "",
+      serviceType: person.serviceType || "",
+      rank: person.rank || "",
+      license: person.license || "אין"
+    };
+    return (!search || `${person.firstName || parts[0] || ""} ${person.lastName || parts.slice(1).join(" ")} ${person.personalNumber || ""}`.toLocaleLowerCase("he").includes(search))
+      && ATTENDANCE_FILTERS.every(([, key]) => !attendanceFilters[key]?.size || attendanceFilters[key].has(values[key]));
+  });
+}
+
+function renderAttendanceFilters(accounts) {
+  const root = document.querySelector("#attendance-filters");
+  if (!root) return;
+  root.replaceChildren();
+  const details = document.createElement("details"); details.className = "attendance-filter-panel"; details.open = true;
+  const summary = document.createElement("summary"); summary.textContent = "סינון נוכחות לפי כמה ערכים במקביל"; details.append(summary);
+  const search = document.createElement("label"); search.className = "input-field"; search.textContent = "חיפוש לפי שם או מספר אישי";
+  const input = document.createElement("input"); input.type = "search"; input.placeholder = "הקלד שם או מספר אישי"; input.value = attendanceFilters.search || "";
+  input.addEventListener("input", () => {
+    attendanceFilters.search = input.value;
+    const cursor = input.selectionStart;
+    renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange);
+    const replacement = root.querySelector('input[type="search"]'); replacement?.focus(); replacement?.setSelectionRange(cursor, cursor);
+  });
+  search.append(input); details.append(search);
+  const grid = document.createElement("div"); grid.className = "attendance-filter-grid";
+  for (const [label, key, predefined] of ATTENDANCE_FILTERS) {
+    const field = document.createElement("fieldset"), legend = document.createElement("legend"); legend.textContent = label; field.append(legend);
+    const values = predefined.map((value) => Array.isArray(value) ? value : [value, value]);
+    const personValue = (person) => key === "attendanceStatus" ? person.attendanceStatus || "נוכח" : key === "workStage" ? String(person.workStage || "") : key === "magatCertified" ? String(person.magatCertified === true) : key === "license" ? person.license || "אין" : person[key] || "";
+    for (const person of accounts) {
+      const value = personValue(person);
+      if (value && !values.some(([, optionValue]) => optionValue === value)) values.push([value, value]);
+    }
+    if (["workStage", "department", "serviceType", "rank"].includes(key)) values.push(["לא הוגדר", ""]);
+    for (const [text, value] of values) {
+      const choice = document.createElement("label"), checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.value = value; checkbox.checked = Boolean(attendanceFilters[key]?.has(value));
+      checkbox.addEventListener("change", () => {
+        const selected = attendanceFilters[key] || new Set();
+        checkbox.checked ? selected.add(value) : selected.delete(value);
+        attendanceFilters[key] = selected;
+        renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange);
+      });
+      choice.append(checkbox, document.createTextNode(text)); field.append(choice);
+    }
+    grid.append(field);
+  }
+  const actions = document.createElement("div"); actions.className = "attendance-filter-actions";
+  const reset = document.createElement("button"); reset.type = "button"; reset.className = "secondary-button"; reset.textContent = "נקה סינון";
+  reset.addEventListener("click", () => { attendanceFilters = {}; renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange); });
+  const count = document.createElement("span"); count.className = "section-note"; count.textContent = `מוצגים ${filteredPeople(accounts).length} מתוך ${accounts.filter((person) => !person.deleted && person.active !== false).length} משתמשים`;
+  actions.append(reset, count); details.append(grid, actions); root.append(details);
+}
+
 export function attendanceGroups(accounts) {
   const people = accounts.filter((person) => !person.deleted && person.active !== false);
   const mandatory = people.filter((person) => /חובה/.test(person.serviceType || ""));
@@ -36,9 +112,12 @@ export function attendanceGroups(accounts) {
 }
 
 export function renderAttendance(accounts, onStatusChange = () => {}) {
+  latestAttendanceAccounts = accounts;
+  onAttendanceStatusChange = onStatusChange;
+  renderAttendanceFilters(accounts);
   const root = document.querySelector("#attendance-groups");
   root.replaceChildren();
-  const groups = attendanceGroups(accounts);
+  const groups = attendanceGroups(filteredPeople(accounts));
   if (!groups.length) { root.textContent = "אין טכנאים פעילים להצגה."; return; }
   for (const group of groups) {
     const section = document.createElement("section"); section.className = "attendance-group";
