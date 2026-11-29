@@ -1,4 +1,4 @@
-const CACHE_NAME = "ezeizo-metis-v1.9.51";
+const CACHE_NAME = "ezeizo-metis-v1.9.52";
 const ASSETS = ["./", "./index.html", "./closed.html", "./printable-fault-form.pdf", "./manifest.webmanifest", "./icon.svg", "./apple-touch-icon.png", "./styles.css?v=1.9.36", "./app.js?v=1.9.36", "./catalog-admin.js?v=1.9.33", "./catalog-data.js?v=1.9.33", "./catalog-view.js?v=1.9.33", "./attendance.js?v=1.9.18", "./duties.js?v=1.9.23", "../edit-lock.js?v=1.9.23", "./management-pages.js?v=1.9.26", "./report-pdf.js?v=1.7.6", "./form-pdf.js?v=1.9.26", "./zip.js?v=1.7.6", "./catalog.js?v=1.9.0", "./assignee-selection.js?v=1.7.6", "../styles.css?v=1.9.30", "../app.js?v=1.9.36", "../mechanic-validation.js?v=1.9.23", "../sheet-data.js?v=1.7.6", "../firebase-sync.js?v=1.9.24", "../signature-canvas.js?v=1.9.31", "../time-now.js?v=1.7.6", "../lifecycle.js?v=1.9.23", "../keys/app.js?v=1.9.33", "../keys/data.js?v=1.9.26", "../keys/styles.css?v=1.9.18"];
 ASSETS.push("./fault-taxonomy.js?v=1.8.0", "./work-status.js?v=1.9.23", "./manual.html", "./manual.js?v=1.9.36", "./tool-admin.js?v=1.9.33", "./printable-tools-form.pdf", "../tool-catalog.js?v=1.9.30");
 ASSETS.push("../mechanic/tool-intake-popup.js?v=1.9.31");
@@ -14,7 +14,7 @@ ASSETS.push("./app.js?v=1.9.44", "./work-status.js?v=1.9.44");
 ASSETS.push("./app.js?v=1.9.45", "../keys/app.js?v=1.9.45");
 ASSETS.push("./app.js?v=1.9.48", "./duties.js?v=1.9.48", "./styles.css?v=1.9.48", "../keys/app.js?v=1.9.47", "../firebase-sync.js?v=1.9.48");
 ASSETS.push("./app.js?v=1.9.49", "./attendance.js?v=1.9.49", "./magat-pages.js?v=1.9.49", "./styles.css?v=1.9.49", "../firebase-sync.js?v=1.9.48");
-ASSETS.push("./app.js?v=1.9.51", "./attendance.js?v=1.9.49", "./magat-pages.js?v=1.9.51", "./styles.css?v=1.9.51", "../firebase-sync.js?v=1.9.51");
+ASSETS.push("./app.js?v=1.9.52", "./attendance.js?v=1.9.52", "./magat-pages.js?v=1.9.52", "./styles.css?v=1.9.52", "../firebase-sync.js?v=1.9.52");
 const ASSET_URLS = new Set(ASSETS.map((path) => new URL(path, self.location.href).href));
 
 self.addEventListener("install", (event) => {
