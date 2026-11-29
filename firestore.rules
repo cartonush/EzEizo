@@ -111,8 +111,7 @@ service cloud.firestore {
       allow get: if request.auth != null && request.auth.uid == uid && (hasRole('technician') || isManager());
       allow list: if false;
       allow create: if validTechnicianDeviceSession(request.resource.data, uid);
-      allow update: if validTechnicianDeviceSession(request.resource.data, uid)
-        && (resource.data.deviceId == request.resource.data.deviceId || resource.data.expiresAt <= request.time);
+      allow update: if validTechnicianDeviceSession(request.resource.data, uid);
       allow delete: if request.auth != null && request.auth.uid == uid && (hasRole('technician') || isManager());
     }
     match /editLocks/{id} {
