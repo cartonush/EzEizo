@@ -31,7 +31,6 @@ let latestAttendanceAccounts = [];
 let onAttendanceStatusChange = () => {};
 
 function filteredPeople(accounts) {
-  const search = (attendanceFilters.search || "").trim().toLocaleLowerCase("he");
   return accounts.filter((person) => {
     if (person.deleted || person.active === false) return false;
     const parts = (person.name || "").trim().split(/\s+/);
@@ -44,53 +43,58 @@ function filteredPeople(accounts) {
       rank: person.rank || "",
       license: person.license || "אין"
     };
-    return (!search || `${person.firstName || parts[0] || ""} ${person.lastName || parts.slice(1).join(" ")} ${person.personalNumber || ""}`.toLocaleLowerCase("he").includes(search))
+    const textMatches = (key, value) => {
+      const search = (attendanceFilters[key] || "").trim().toLocaleLowerCase("he");
+      return !search || String(value || "").toLocaleLowerCase("he").includes(search);
+    };
+    return textMatches("firstName", person.firstName || parts[0])
+      && textMatches("lastName", person.lastName || parts.slice(1).join(" "))
+      && textMatches("personalNumber", person.personalNumber)
       && ATTENDANCE_FILTERS.every(([, key]) => !attendanceFilters[key]?.size || attendanceFilters[key].has(values[key]));
   });
 }
 
-function renderAttendanceFilters(accounts) {
-  const root = document.querySelector("#attendance-filters");
-  if (!root) return;
-  root.replaceChildren();
-  const details = document.createElement("details"); details.className = "attendance-filter-panel"; details.open = true;
-  const summary = document.createElement("summary"); summary.textContent = "סינון נוכחות לפי כמה ערכים במקביל"; details.append(summary);
-  const search = document.createElement("label"); search.className = "input-field"; search.textContent = "חיפוש לפי שם או מספר אישי";
-  const input = document.createElement("input"); input.type = "search"; input.placeholder = "הקלד שם או מספר אישי"; input.value = attendanceFilters.search || "";
-  input.addEventListener("input", () => {
-    attendanceFilters.search = input.value;
-    const cursor = input.selectionStart;
-    renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange);
-    const replacement = root.querySelector('input[type="search"]'); replacement?.focus(); replacement?.setSelectionRange(cursor, cursor);
-  });
-  search.append(input); details.append(search);
-  const grid = document.createElement("div"); grid.className = "attendance-filter-grid";
-  for (const [label, key, predefined] of ATTENDANCE_FILTERS) {
-    const field = document.createElement("fieldset"), legend = document.createElement("legend"); legend.textContent = label; field.append(legend);
+let openFilterKey = "";
+const TEXT_FILTERS = [["שם", "firstName"], ["שם משפחה", "lastName"], ["מספר אישי", "personalNumber"]];
+function makeColumnHeader(title, key, accounts, firstTable) {
+  const th = document.createElement("th");
+  if (!key) { th.textContent = title; return th; }
+  th.className = "attendance-filter-heading";
+  const button = document.createElement("button"); button.type = "button"; button.className = "attendance-filter-toggle";
+  button.textContent = `${title} ▾`; button.setAttribute("aria-expanded", String(firstTable && openFilterKey === key));
+  button.addEventListener("click", () => { openFilterKey = openFilterKey === key ? "" : key; renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange); });
+  th.append(button);
+  if (!firstTable || openFilterKey !== key) return th;
+  const menu = document.createElement("div"); menu.className = "attendance-column-filter";
+  const textFilter = TEXT_FILTERS.find(([, filterKey]) => filterKey === key);
+  if (textFilter) {
+    const input = document.createElement("input"); input.type = "search"; input.placeholder = `חיפוש ${title}`; input.value = attendanceFilters[key] || "";
+    input.addEventListener("input", () => { attendanceFilters[key] = input.value; const cursor = input.selectionStart; renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange); const next = document.querySelector(`.attendance-column-filter input`); next?.focus(); next?.setSelectionRange(cursor, cursor); });
+    menu.append(input);
+  } else {
+    const [, , predefined] = ATTENDANCE_FILTERS.find(([, filterKey]) => filterKey === key);
+    if (key === "workStage") {
+      const certificationTitle = document.createElement("strong"); certificationTitle.className = "attendance-filter-subtitle"; certificationTitle.textContent = "הסמכת מג״ת"; menu.append(certificationTitle);
+      for (const [label, value] of [["מוסמך", "true"], ["ללא הסמכה", "false"]]) {
+        const choice = document.createElement("label"), checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.checked = Boolean(attendanceFilters.magatCertified?.has(value));
+        checkbox.addEventListener("change", () => { const selected = attendanceFilters.magatCertified || new Set(); checkbox.checked ? selected.add(value) : selected.delete(value); attendanceFilters.magatCertified = selected; renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange); });
+        choice.append(checkbox, document.createTextNode(label)); menu.append(choice);
+      }
+      const stageTitle = document.createElement("strong"); stageTitle.className = "attendance-filter-subtitle"; stageTitle.textContent = "שלב עבודה"; menu.append(stageTitle);
+    }
     const values = predefined.map((value) => Array.isArray(value) ? value : [value, value]);
     const personValue = (person) => key === "attendanceStatus" ? person.attendanceStatus || "נוכח" : key === "workStage" ? String(person.workStage || "") : key === "magatCertified" ? String(person.magatCertified === true) : key === "license" ? person.license || "אין" : person[key] || "";
-    for (const person of accounts) {
-      const value = personValue(person);
-      if (value && !values.some(([, optionValue]) => optionValue === value)) values.push([value, value]);
-    }
+    for (const person of accounts) { const value = personValue(person); if (value && !values.some(([, optionValue]) => optionValue === value)) values.push([value, value]); }
     if (["workStage", "department", "serviceType", "rank"].includes(key)) values.push(["לא הוגדר", ""]);
-    for (const [text, value] of values) {
-      const choice = document.createElement("label"), checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.value = value; checkbox.checked = Boolean(attendanceFilters[key]?.has(value));
-      checkbox.addEventListener("change", () => {
-        const selected = attendanceFilters[key] || new Set();
-        checkbox.checked ? selected.add(value) : selected.delete(value);
-        attendanceFilters[key] = selected;
-        renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange);
-      });
-      choice.append(checkbox, document.createTextNode(text)); field.append(choice);
+    for (const [label, value] of values) {
+      const choice = document.createElement("label"), checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.checked = Boolean(attendanceFilters[key]?.has(value));
+      checkbox.addEventListener("change", () => { const selected = attendanceFilters[key] || new Set(); checkbox.checked ? selected.add(value) : selected.delete(value); attendanceFilters[key] = selected; renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange); });
+      choice.append(checkbox, document.createTextNode(label)); menu.append(choice);
     }
-    grid.append(field);
   }
-  const actions = document.createElement("div"); actions.className = "attendance-filter-actions";
-  const reset = document.createElement("button"); reset.type = "button"; reset.className = "secondary-button"; reset.textContent = "נקה סינון";
-  reset.addEventListener("click", () => { attendanceFilters = {}; renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange); });
-  const count = document.createElement("span"); count.className = "section-note"; count.textContent = `מוצגים ${filteredPeople(accounts).length} מתוך ${accounts.filter((person) => !person.deleted && person.active !== false).length} משתמשים`;
-  actions.append(reset, count); details.append(grid, actions); root.append(details);
+  const clear = document.createElement("button"); clear.type = "button"; clear.className = "attendance-filter-clear"; clear.textContent = "נקה סינון בעמודה";
+  clear.addEventListener("click", () => { delete attendanceFilters[key]; if (key === "workStage") delete attendanceFilters.magatCertified; renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange); });
+  menu.append(clear); th.append(menu); return th;
 }
 
 export function attendanceGroups(accounts) {
@@ -114,21 +118,23 @@ export function attendanceGroups(accounts) {
 export function renderAttendance(accounts, onStatusChange = () => {}) {
   latestAttendanceAccounts = accounts;
   onAttendanceStatusChange = onStatusChange;
-  renderAttendanceFilters(accounts);
   const root = document.querySelector("#attendance-groups");
   root.replaceChildren();
   const groups = attendanceGroups(filteredPeople(accounts));
-  if (!groups.length) { root.textContent = "אין טכנאים פעילים להצגה."; return; }
-  for (const group of groups) {
+  if (!groups.length) {
+    root.append(document.createTextNode("אין טכנאים שתואמים לסינון. "));
+    const reset = document.createElement("button"); reset.type = "button"; reset.className = "attendance-filter-clear attendance-no-results-clear"; reset.textContent = "נקה את כל הסינונים";
+    reset.addEventListener("click", () => { attendanceFilters = {}; openFilterKey = ""; renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange); }); root.append(reset); return;
+  }
+  for (const [groupIndex, group] of groups.entries()) {
     const section = document.createElement("section"); section.className = "attendance-group";
     const heading = document.createElement("h3"); heading.textContent = `${group.title} · ${group.people.length}`;
     const wrap = document.createElement("div"); wrap.className = "table-wrap";
     const table = document.createElement("table"); table.className = "attendance-table";
     const thead = document.createElement("thead");
     const head = document.createElement("tr");
-    for (const title of ["שם", "שם משפחה", "מספר אישי", "נוכחות", "שלב עבודה / הסמכה", "מחלקה", "סוג שירות", "דרגה", "רישיון"]) {
-      const th = document.createElement("th"); th.textContent = title; head.append(th);
-    }
+    const headers = [["שם", "firstName"], ["שם משפחה", "lastName"], ["מספר אישי", "personalNumber"], ["נוכחות", "attendanceStatus"], ["שלב עבודה / הסמכה", "workStage"], ["מחלקה", "department"], ["סוג שירות", "serviceType"], ["דרגה", "rank"], ["רישיון", "license"]];
+    headers.forEach(([title, key]) => head.append(makeColumnHeader(title, key, accounts, groupIndex === 0)));
     thead.append(head);
     const body = document.createElement("tbody");
     for (const person of group.people) {
