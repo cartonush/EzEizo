@@ -19,7 +19,7 @@ const counterRef = doc(db, "metadata", "serial");
 const keyCounterRef = doc(db, "metadata", "keySerial");
 const leaseMillis = 90000;
 const technicianDeviceLeaseMillis = 5 * 60 * 1000;
-const technicianDeviceHeartbeatMillis = 60 * 1000;
+const accountDeviceHeartbeatMillis = 30 * 1000;
 const technicianIdleTimeoutMillis = 60 * 60 * 1000;
 const deviceIdStorageKey = "ezeizo-device-id";
 const technicianSessionMessageKey = "ezeizo-technician-session-message";
@@ -275,7 +275,7 @@ export function gate(role) {
     const checkTechnicianActivityOnReturn = () => {
       if (document.visibilityState === "visible") scheduleTechnicianIdleLogout();
     };
-    const stopTechnicianSessionWatchers = () => {
+    const stopAccountSessionWatchers = () => {
       clearInterval(technicianHeartbeat);
       clearTimeout(technicianIdleTimer);
       technicianSessionUnsubscribe?.();
@@ -286,10 +286,10 @@ export function gate(role) {
       window.removeEventListener("storage", activityStorageListener);
       document.removeEventListener("visibilitychange", checkTechnicianActivityOnReturn);
     };
-    const endTechnicianSession = async ({ release = false, signOutUser = true } = {}) => {
+    const endAccountSession = async ({ release = false, signOutUser = true } = {}) => {
       if (technicianSessionEnding) return;
       technicianSessionEnding = true;
-      stopTechnicianSessionWatchers();
+      stopAccountSessionWatchers();
       if (sessionEndMessage) {
         try { sessionStorage.setItem(technicianSessionMessageKey, sessionEndMessage); } catch { /* The sign-out still takes effect if session storage is unavailable. */ }
       }
@@ -301,26 +301,27 @@ export function gate(role) {
       }
       if (signOutUser) await signOut(auth).catch(() => {});
     };
-    const startTechnicianSessionWatchers = (user) => {
+    const startAccountSessionWatchers = (user, { enforceIdleTimeout = false } = {}) => {
       trackedTechnicianUid = user.uid;
       technicianSessionEnding = false;
-      activityWriteAt = Date.now();
-      lastTechnicianActivityAt = activityWriteAt;
-      setTechnicianLastActivity(user.uid, activityWriteAt);
       technicianSessionUnsubscribe = onSnapshot(technicianDeviceRef(user.uid), (snapshot) => {
         if (active && (!snapshot.exists() || snapshot.data().deviceId !== trackedDeviceId)) {
           sessionEndMessage = "החיבור נותק כי החשבון התחבר ממכשיר אחר.";
-          void endTechnicianSession();
+          void endAccountSession();
         }
       }, () => { /* Keep the existing sign-in while offline; the lease will be checked on reconnect. */ });
       technicianHeartbeat = setInterval(() => {
         void claimTechnicianDevice(user.uid, trackedDeviceId).catch((error) => {
           if (error.code === "auth/device-already-active") {
             sessionEndMessage = "החיבור נותק כי החשבון התחבר ממכשיר אחר.";
-            void endTechnicianSession();
+            void endAccountSession();
           }
         });
-      }, technicianDeviceHeartbeatMillis);
+      }, accountDeviceHeartbeatMillis);
+      if (!enforceIdleTimeout) return;
+      activityWriteAt = Date.now();
+      lastTechnicianActivityAt = activityWriteAt;
+      setTechnicianLastActivity(user.uid, activityWriteAt);
       for (const eventName of ["pointerdown", "keydown", "touchstart", "click", "scroll", "wheel"]) {
         window.addEventListener(eventName, noteTechnicianActivity, { passive: true });
       }
@@ -355,7 +356,8 @@ export function gate(role) {
           if (Math.floor(new Date(token.authTime).getTime() / 1000) < Math.ceil(new Date(roleDoc.data().passwordResetAt).getTime() / 1000)) { resetSessionPending = true; await signOut(auth); return; }
           requireNewPassword(user); return;
         }
-        if (role === "technician-faults" || roleDoc.data().role === "technician") {
+        const isTechnicianSession = role === "technician-faults" || roleDoc.data().role === "technician";
+        if (isTechnicianSession) {
           const lastActivity = getTechnicianLastActivity(user.uid);
           if (lastActivity && Date.now() - lastActivity >= technicianIdleTimeoutMillis) {
             sessionEndMessage = "נותקת לאחר שעה ללא פעילות. התחבר מחדש כדי להמשיך.";
@@ -364,29 +366,27 @@ export function gate(role) {
             await signOut(auth);
             return;
           }
-          try {
-            const displacedActiveDevice = await claimTechnicianDevice(user.uid, trackedDeviceId, { takeover: true });
-            if (displacedActiveDevice) sessionStartMessage = "התחברת במכשיר הזה. החיבור במכשיר הקודם נותק.";
+        }
+        try {
+          const displacedActiveDevice = await claimTechnicianDevice(user.uid, trackedDeviceId, { takeover: true });
+          if (displacedActiveDevice) sessionStartMessage = "התחברת במכשיר הזה. החיבור במכשיר הקודם נותק.";
+        } catch (error) {
+          if (error.code === "auth/device-already-active") {
+            sessionEndMessage = error.message;
+            await signOut(auth);
+            return;
           }
-          catch (error) {
-            if (error.code === "auth/device-already-active") {
-              sessionEndMessage = error.message;
-              await signOut(auth);
-              return;
-            }
-            throw error;
-          }
+          throw error;
         }
         if (active) return;
         active = true;
-        if (role === "technician-faults" || roleDoc.data().role === "technician") startTechnicianSessionWatchers(user);
+        startAccountSessionWatchers(user, { enforceIdleTimeout: isTechnicianSession });
         if (sessionStartMessage) { showTechnicianSessionNotice(sessionStartMessage); sessionStartMessage = ""; }
         panel.remove();
         const logout = document.createElement("button");
         logout.type = "button"; logout.className = "secondary-button auth-logout"; logout.textContent = "התנתק";
         logout.addEventListener("click", () => {
-          if (role === "technician-faults" || roleDoc.data().role === "technician") void endTechnicianSession({ release: true });
-          else void signOut(auth);
+          void endAccountSession({ release: true });
         });
         const headerActions = document.querySelector(".header-actions");
         if (headerActions) headerActions.append(logout);
