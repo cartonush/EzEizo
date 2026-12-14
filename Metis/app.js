@@ -6,7 +6,7 @@ import { initCatalogView } from "./catalog-view.js?v=1.9.33";
 import { resolveAssignees } from "./assignee-selection.js?v=1.7.6";
 import { attachSignaturePad } from "../signature-canvas.js?v=1.9.31";
 import { createEditLock } from "../edit-lock.js?v=1.9.23";
-import { initKeyPages } from "../keys/app.js?v=1.9.47";
+import { initKeyPages } from "../keys/app.js?v=1.9.48";
 import { initReports, updateReportData, initAircraftConstants, constantsForAircraft, closeConstantsEditor } from "./management-pages.js?v=1.9.43";
 import { FAULT_FILTERS, ORIGINS, filterIssues, componentHistory } from "./fault-taxonomy.js?v=1.8.0";
 import { renderAttendance, REGULAR_RANKS, PERMANENT_RANKS, LICENSES, DEPARTMENTS, WORK_STAGES, SERVICE_TYPES, permanentService } from "./attendance.js?v=1.9.59";
@@ -104,9 +104,11 @@ document.querySelectorAll("[data-origin]").forEach((input) => input.addEventList
 const pickers = Object.fromEntries([...document.querySelectorAll("[data-picker]")].map((root) => [root.dataset.picker, {
   root, input: root.querySelector("input"), list: root.querySelector(".picker-list"), matches: [], activeIndex: 0
 }]));
+const ALL_AIRCRAFT = [...new Set(Object.values(SQUADRONS).flatMap(({ aircraft = [] }) => aircraft.map(String)))].sort((a, b) => a.localeCompare(b, "he", { numeric: true }));
 
 function availableFor(key) {
   if (key === "squadron") return Object.keys(SQUADRONS);
+  if (key === "aircraft") return ALL_AIRCRAFT;
   if (key === "systemName") return SYSTEMS.map((system) => system.name);
   if (key === "workshop") return selections.shelter === "מוסך" ? WORKSHOPS : [];
   return Object.hasOwn(SQUADRONS, selections.squadron) ? SQUADRONS[selections.squadron][key === "shelter" ? "shelters" : "aircraft"] : [];
@@ -199,7 +201,13 @@ function choosePicker(key, value) {
   if (key === "shelter" && selections.shelter !== value) { selections.workshop = ""; draft.workshop = ""; }
   selections[key] = value;
   draft[key] = value;
-  if (changedAircraft) { draft.ewSystem = "גרניט"; draft.constants = constantsForAircraft(selections.squadron, value); renderConstants(); }
+  if (changedAircraft) {
+    draft.ewSystem = "גרניט";
+    const aircraftSquadron = (SQUADRONS[selections.squadron]?.aircraft || []).map(String).includes(value)
+      ? selections.squadron
+      : Object.keys(SQUADRONS).find((squadron) => (SQUADRONS[squadron].aircraft || []).map(String).includes(value)) || selections.squadron;
+    draft.constants = constantsForAircraft(aircraftSquadron, value); renderConstants();
+  }
   if (key === "systemName") draft.systemCode = SYSTEMS.find((system) => system.name === value).code;
   draft.location = locationForDraft();
   refreshPickers();
@@ -354,7 +362,7 @@ function addDefinitionEditor(card, issue) {
   const refreshLocations = () => {
     const oldShelter = shelter.value, oldAircraft = aircraft.value;
     shelter.replaceChildren(...(SQUADRONS[squadron.value]?.shelters || []).map((value) => new Option(value, value)));
-    aircraft.replaceChildren(...(SQUADRONS[squadron.value]?.aircraft || []).map((value) => new Option(value, value)));
+    aircraft.replaceChildren(...ALL_AIRCRAFT.map((value) => new Option(value, value)));
     if ([...shelter.options].some((option) => option.value === oldShelter)) shelter.value = oldShelter;
     if ([...aircraft.options].some((option) => option.value === oldAircraft)) aircraft.value = oldAircraft;
     workshop.parentElement.hidden = shelter.value !== "מוסך";

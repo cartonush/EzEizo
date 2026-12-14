@@ -21,6 +21,7 @@ export const KEY_TABLES = {
   rejected: [{ key: "description", label: "תיאור הקשיח" }, { key: "quantity", label: "כמות" }, { key: "mascha", label: "מסחא" }, { key: "reason", label: "סיבת הפסילה" }]
 };
 export const aircraftFor = (squadron) => SQUADRONS[squadron]?.aircraft || [];
+export const allAircraft = () => [...new Set(Object.values(SQUADRONS).flatMap(({ aircraft = [] }) => aircraft.map(String)))].sort((a, b) => a.localeCompare(b, "he", { numeric: true }));
 export const sheltersFor = (squadron) => SQUADRONS[squadron]?.shelters || [];
 export function periodFor(date) {
   const [year, month, day] = String(date).split("-").map(Number);

@@ -1,6 +1,6 @@
 import { gate, revealApp, watchKeyLoads, watchTechnicians, watchToolCatalog, createKeyLoad, assignLegacyKeyLoadSerial, closeKeyLoad, approveKeyLoad, saveKeyManagerReview, reopenKeyLoad, appendKeyLoadManagerNote, saveKeyWorkDraft, cancelKeyDispatch, saveKeyInitialIntake, startKeyWork } from "../firebase-sync.js?v=1.9.47";
 import { attachSignaturePad } from "../signature-canvas.js?v=1.9.31";
-import { KEY_SQUADRONS, KEY_TASKS, KEY_TABLES, aircraftFor, sheltersFor, periodFor, alreadyLoadedForPeriod, compactRows, validateRows, keyHistoryByAircraft } from "./data.js?v=1.9.26";
+import { KEY_SQUADRONS, KEY_TASKS, KEY_TABLES, aircraftFor, allAircraft, sheltersFor, periodFor, alreadyLoadedForPeriod, compactRows, validateRows, keyHistoryByAircraft } from "./data.js?v=1.9.27";
 import { attachTimeNow } from "../time-now.js?v=1.7.6";
 import { keyLoadTimeline } from "../lifecycle.js?v=1.9.23";
 import { createEditLock } from "../edit-lock.js?v=1.9.23";
@@ -148,7 +148,7 @@ function renderAircraftRows() {
     const choices = make("div", undefined, "picker-list"); choices.hidden = true; choices.id = `key-options-${index}`; choices.setAttribute("role", "listbox"); input.setAttribute("aria-controls", choices.id);
     const holder = make("div", undefined, "search-picker");
     function showChoices() {
-      choices.replaceChildren(); const matches = aircraftFor(draft.squadron).filter((value) => value.includes(input.value.trim()));
+      choices.replaceChildren(); const matches = allAircraft().filter((value) => value.includes(input.value.trim()));
       matches.forEach((value) => { const button = make("button", value, "picker-option"); button.type = "button"; button.setAttribute("role", "option"); button.setAttribute("aria-selected", String(value === item.aircraft)); button.addEventListener("pointerdown", (event) => event.preventDefault()); button.addEventListener("click", () => {
         if (alreadyLoadedForPeriod(history, draft.squadron, value, draft.date) && !window.confirm("מטוס זה נטען כבר לחודש הנוכחי ולחודש הבא. האם להטעין שוב?")) { input.value = ""; choices.hidden = true; input.setAttribute("aria-expanded", "false"); return; }
         const target = draft.rows[index] || (draft.rows[index] = { aircraft: "", blue: false, shach: false, notes: "" }); target.aircraft = value; saveDraft(); renderAircraftRows();
@@ -178,7 +178,7 @@ $("#create-key-load").addEventListener("click", async () => {
   if (teamUids.length < 2 || new Set(teamUids).size !== teamUids.length || teamUids.some((uid) => !technicians.some((person) => person.uid === uid && person.active && !person.deleted))) return setMessage("#create-status", "בחר לפחות שני טכנאים שונים ופעילים.", true);
   if (draft.leaderRequiresInspection && !technicians.some((person) => person.uid === teamUids[0] && Number(person.workStage) >= 11)) return setMessage("#create-status", "מוביל הטענה הדורשת בדיקה חייב להיות בשלב 11 ומעלה.", true);
   const rows = normalizedAircraftRows().slice(0, -1);
-  if (!rows.length || rows.some((row) => !aircraftFor(draft.squadron).includes(row.aircraft) || !(row.blue || row.shach))) return setMessage("#create-status", "בכל שורה בחר מטוס מהרשימה וסמן לפחות מפתח אחד.", true);
+  if (!rows.length || rows.some((row) => !allAircraft().includes(row.aircraft) || !(row.blue || row.shach))) return setMessage("#create-status", "בכל שורה בחר מטוס מהרשימה וסמן לפחות מפתח אחד.", true);
   const keyPairs = rows.flatMap((row) => [row.blue && `${row.aircraft}:blue`, row.shach && `${row.aircraft}:shach`].filter(Boolean));
   if (new Set(keyPairs).size !== keyPairs.length) return setMessage("#create-status", "אותו סוג מפתח למטוס כבר נבחר בשורה אחרת. אפשר לבחור את המטוס שוב עבור סוג המפתח השני.", true);
   if (!$("#key-briefed").checked || !dispatchSignature) return setMessage("#create-status", "יש לאשר את התדריך ולחתום כמשלח המשימה.", true);
@@ -233,6 +233,12 @@ function renderOpen() {
     const heading = make("strong", `${load.serial || "מספר ההטענה נטען…"} · טייסת ${load.squadron} · דת״ק ${load.shelter} · ${load.date.split("-").reverse().join("/")}`);
     const emblem = makeSquadronEmblem(load.squadron); if (emblem) heading.prepend(emblem);
     card.append(heading, make("span", `מטוסים: ${load.aircraftIds.join(", ")} · צוות: ${load.teamNames.join(" · ")}`));
+    const openedNotes = load.rows.filter((row) => row.notes?.trim());
+    if (openedNotes.length) {
+      const notes = make("div", undefined, "key-work-notes");
+      openedNotes.forEach((row) => notes.append(make("p", `מטוס ${row.aircraft} · הערת מטיס: ${row.notes}`)));
+      card.append(notes);
+    }
     const open = make("button", "פתח דף", "secondary-button"); open.type = "button";
     open.addEventListener("click", () => { location.hash = route(`work/${load.id}`); if (!embedded) showView(); }); card.append(open); container.append(card);
     if (manager) {
