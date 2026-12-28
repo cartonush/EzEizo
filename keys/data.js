@@ -1,6 +1,11 @@
-import { SQUADRONS } from "../Metis/catalog.js?v=1.9.0";
+import { SQUADRONS } from "../Metis/catalog.js?v=1.9.1";
 
-export const KEY_SQUADRONS = ["101", "105", "109"];
+export const KEY_SQUADRONS = [];
+let catalogAircraft = [];
+export function updateAircraftOptions(squadrons, aircraft) {
+  KEY_SQUADRONS.splice(0, KEY_SQUADRONS.length, ...squadrons);
+  catalogAircraft = [...aircraft];
+}
 export const KEY_TASKS = [
   'תדריך בטיחות וניהול סיכונים ע"י מ"ע המחלקה / משלח המשימה (חתימת המשלח)',
   'בדיקת מטוס בטוח לאחזקה טרם התהליך – אין קסטות מוץ, נורים וכפט"ים מורכבים על המטוס',
@@ -21,7 +26,7 @@ export const KEY_TABLES = {
   rejected: [{ key: "description", label: "תיאור הקשיח" }, { key: "quantity", label: "כמות" }, { key: "mascha", label: "מסחא" }, { key: "reason", label: "סיבת הפסילה" }]
 };
 export const aircraftFor = (squadron) => SQUADRONS[squadron]?.aircraft || [];
-export const allAircraft = () => [...new Set(Object.values(SQUADRONS).flatMap(({ aircraft = [] }) => aircraft.map(String)))].sort((a, b) => a.localeCompare(b, "he", { numeric: true }));
+export const allAircraft = () => [...catalogAircraft].sort((a, b) => a.localeCompare(b, "he", { numeric: true }));
 export const sheltersFor = (squadron) => SQUADRONS[squadron]?.shelters || [];
 export function periodFor(date) {
   const [year, month, day] = String(date).split("-").map(Number);
@@ -31,8 +36,8 @@ export function periodFor(date) {
 }
 export function alreadyLoadedForPeriod(history, squadron, aircraft, date) {
   let period; try { period = periodFor(date).label; } catch { return false; }
-  const previous = history.get(`${squadron}_${aircraft}`);
-  return [previous?.blue, previous?.shach].some((entry) => {
+  const previous = [...history.entries()].filter(([key]) => key === `${squadron}_${aircraft}` || key.endsWith(`_${aircraft}`)).map(([, item]) => item);
+  return previous.flatMap((item) => [item?.blue, item?.shach]).some((entry) => {
     if (!entry) return false;
     if (entry.period === period) return true;
     try { return periodFor(entry.date).label === period; } catch { return false; }
