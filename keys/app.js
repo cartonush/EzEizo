@@ -1,11 +1,12 @@
-import { gate, revealApp, watchKeyLoads, watchTechnicians, watchToolCatalog, createKeyLoad, assignLegacyKeyLoadSerial, closeKeyLoad, approveKeyLoad, saveKeyManagerReview, reopenKeyLoad, appendKeyLoadManagerNote, saveKeyWorkDraft, cancelKeyDispatch, saveKeyInitialIntake, startKeyWork } from "../firebase-sync.js?v=1.9.47";
+import { gate, revealApp, watchKeyLoads, watchTechnicians, watchToolCatalog, createKeyLoad, assignLegacyKeyLoadSerial, closeKeyLoad, approveKeyLoad, saveKeyManagerReview, reopenKeyLoad, appendKeyLoadManagerNote, saveKeyWorkDraft, cancelKeyDispatch, saveKeyInitialIntake, startKeyWork } from "../firebase-sync.js?v=1.9.60";
 import { attachSignaturePad } from "../signature-canvas.js?v=1.9.31";
-import { KEY_SQUADRONS, KEY_TASKS, KEY_TABLES, aircraftFor, allAircraft, sheltersFor, periodFor, alreadyLoadedForPeriod, compactRows, validateRows, keyHistoryByAircraft } from "./data.js?v=1.9.27";
+import { KEY_SQUADRONS, KEY_TASKS, KEY_TABLES, aircraftFor, allAircraft, sheltersFor, periodFor, alreadyLoadedForPeriod, compactRows, validateRows, keyHistoryByAircraft } from "./data.js?v=1.9.28";
 import { attachTimeNow } from "../time-now.js?v=1.7.6";
 import { keyLoadTimeline } from "../lifecycle.js?v=1.9.23";
 import { createEditLock } from "../edit-lock.js?v=1.9.23";
 import { attachToolPicker, catalogTool, toolNumberRecorded, updateToolCatalog } from "../tool-catalog.js?v=1.9.30";
 import { makeSquadronEmblem } from "../squadron-emblems.js?v=1.9.19";
+import { initializeAircraftCatalog } from "../Metis/aircraft-catalog.js?v=1.0.0";
 
 export function initKeyPages({ user, embedded = false }) {
 const manager = embedded || !location.pathname.toLowerCase().includes("/mechanic/");
@@ -723,6 +724,13 @@ function showView() {
 $("#keys-nav").querySelectorAll("button").forEach((button) => button.addEventListener("click", () => { location.hash = route(button.dataset.view); if (!embedded) showView(); }));
 if (manager) for (const [id, render] of [["open-key-search", renderOpen], ["closed-key-search", renderClosed]]) $("#" + id)?.addEventListener("input", render);
 window.addEventListener("hashchange", showView);
+document.addEventListener("ezeizo:aircraft-catalog-updated", () => {
+  if (!KEY_SQUADRONS.includes(draft.squadron)) { draft.squadron = ""; draft.shelter = ""; }
+  if (!KEY_SQUADRONS.includes(selectedSquadron)) selectedSquadron = KEY_SQUADRONS[0] || "";
+  renderCreateFields();
+  if (manager) { renderHistory(); renderOpen(); }
+  saveDraft();
+});
 $("#retry-key-edit-lock")?.addEventListener("click", () => editLock?.acquire());
 window.addEventListener("pagehide", () => { const oldLock = editLock; if (oldLock) void flushDraft(oldLock, lockedLoadId).catch(() => {}).finally(() => oldLock.dispose()); });
 renderCreateFields();
@@ -756,5 +764,6 @@ showView();
 }
 if (location.pathname.toLowerCase().includes("/keys/") || location.pathname.toLowerCase().includes("/mechanic/keys.html")) {
   const user = await gate(location.pathname.toLowerCase().includes("/mechanic/") ? "technician" : "operations");
+  await initializeAircraftCatalog({ seedIfMissing: Boolean(user.isFullManager), managerUid: user.uid, onError: (error) => console.error("טעינת קטלוג הטייסות והמטוסים נכשלה", error) });
   initKeyPages({ user });
 }
