@@ -1,13 +1,13 @@
 import "../sheet-data.js?v=1.7.6";
-import { gate, revealApp, watchIssues, refreshManagerIssues, watchKeyLoads, watchAccounts, setAttendanceStatus, createIssue, createAssignedIssues, createManualIssue, createTechnician, setTechnicianPersonalNumber, updateAccountProfile, resetUserPassword, updateOpenIssueDefinition, setTechnicianActive, deleteTechnicianPermanently, assignIssue, appendIssueManagerNote, cancelIssueDispatch } from "../firebase-sync.js?v=1.9.59";
-import { SQUADRONS, SYSTEMS, COMPONENTS_BY_SYSTEM, WORKSHOPS, EW_SYSTEMS, validateCatalogSelection } from "./catalog.js?v=1.9.0";
+import { gate, revealApp, watchIssues, refreshManagerIssues, watchKeyLoads, watchAccounts, setAttendanceStatus, createIssue, createAssignedIssues, createManualIssue, createTechnician, setTechnicianPersonalNumber, updateAccountProfile, resetUserPassword, updateOpenIssueDefinition, setTechnicianActive, deleteTechnicianPermanently, assignIssue, appendIssueManagerNote, cancelIssueDispatch } from "../firebase-sync.js?v=1.9.60";
+import { SQUADRONS, ALL_AIRCRAFT, SYSTEMS, COMPONENTS_BY_SYSTEM, WORKSHOPS, EW_SYSTEMS, validateCatalogSelection } from "./catalog.js?v=1.9.1";
 import { initCatalogAdmin } from "./catalog-admin.js?v=1.9.33";
 import { initCatalogView } from "./catalog-view.js?v=1.9.33";
 import { resolveAssignees } from "./assignee-selection.js?v=1.7.6";
 import { attachSignaturePad } from "../signature-canvas.js?v=1.9.31";
 import { createEditLock } from "../edit-lock.js?v=1.9.23";
 import { initKeyPages } from "../keys/app.js?v=1.9.48";
-import { initReports, updateReportData, initAircraftConstants, constantsForAircraft, closeConstantsEditor } from "./management-pages.js?v=1.9.43";
+import { initReports, updateReportData, initAircraftConstants, constantsForAircraft, closeConstantsEditor } from "./management-pages.js?v=1.9.44";
 import { FAULT_FILTERS, ORIGINS, filterIssues, componentHistory } from "./fault-taxonomy.js?v=1.8.0";
 import { renderAttendance, REGULAR_RANKS, PERMANENT_RANKS, LICENSES, DEPARTMENTS, WORK_STAGES, SERVICE_TYPES, permanentService } from "./attendance.js?v=1.9.59";
 import { initDuties, updateDutyPeople } from "./duties.js?v=1.9.48";
@@ -17,12 +17,20 @@ import { enhanceManagerPickers, enhanceSelectPicker } from "./search-pickers.js?
 import { initToolAdmin } from "./tool-admin.js?v=1.9.33";
 import { initMagatPages, updateMagatPageData } from "./magat-pages.js?v=1.9.59";
 import { startHeaderDateTime } from "../header-datetime.js?v=1.9.59";
+import { initializeAircraftCatalog } from "./aircraft-catalog.js?v=1.0.0";
+import { initAircraftAdmin } from "./aircraft-admin.js?v=1.0.0";
 
 const managerUser = await gate("operations");
 const fullManager = managerUser.isFullManager;
+await initializeAircraftCatalog({ seedIfMissing: fullManager, managerUid: managerUser.uid, onError: (error) => {
+  console.error("טעינת קטלוג הטייסות והמטוסים נכשלה", error);
+  const status = document.querySelector("#aircraft-admin-status");
+  if (status) { status.textContent = error.code === "permission-denied" ? "כדי לנהל טייסות ומטוסים, יש לפרסם את כללי Firestore המעודכנים." : `טעינת הנתונים נכשלה: ${error.message}`; status.dataset.state = "error"; }
+} });
 document.querySelectorAll("[data-full-manager]").forEach((element) => { element.hidden = !fullManager; });
-if (!fullManager) document.querySelectorAll('[data-manager-view="management"], [data-manager-view="print-files"], [data-manager-view="tool-admin"], [data-manager-view="users"], [data-manager-view="systems"], [data-manager-view="components"], [data-manager-view="reports"], [data-manager-view="aircraft-constants"]').forEach((view) => { view.inert = true; });
+if (!fullManager) document.querySelectorAll('[data-manager-view="management"], [data-manager-view="print-files"], [data-manager-view="tool-admin"], [data-manager-view="users"], [data-manager-view="systems"], [data-manager-view="components"], [data-manager-view="reports"], [data-manager-view="aircraft-constants"], [data-manager-view="aircraft-admin"], [data-manager-view="squadrons"], [data-manager-view="shelters"], [data-manager-view="shelter-assign"], [data-manager-view="aircraft"]').forEach((view) => { view.inert = true; });
 if (fullManager) initToolAdmin(managerUser);
+if (fullManager) initAircraftAdmin(managerUser);
 initCatalogAdmin();
 initCatalogView();
 initDuties();
@@ -104,8 +112,6 @@ document.querySelectorAll("[data-origin]").forEach((input) => input.addEventList
 const pickers = Object.fromEntries([...document.querySelectorAll("[data-picker]")].map((root) => [root.dataset.picker, {
   root, input: root.querySelector("input"), list: root.querySelector(".picker-list"), matches: [], activeIndex: 0
 }]));
-const ALL_AIRCRAFT = [...new Set(Object.values(SQUADRONS).flatMap(({ aircraft = [] }) => aircraft.map(String)))].sort((a, b) => a.localeCompare(b, "he", { numeric: true }));
-
 function availableFor(key) {
   if (key === "squadron") return Object.keys(SQUADRONS);
   if (key === "aircraft") return ALL_AIRCRAFT;
@@ -622,14 +628,14 @@ let previousManagerView = "";
 let previousIssueRoute = "";
 function showManagerView() {
   const requested = window.location.hash.slice(1);
-  if (!fullManager && ["management", "print-files", "tool-admin", "technicians", "users", "systems", "components", "reports", "aircraft-constants"].includes(requested)) { location.replace("#home"); return; }
-  const selected = requested === "keys" || requested.startsWith("keys/") ? "keys" : requested === "closed" || requested === "in-progress" ? "open" : requested === "technicians" ? "users" : ["home", "catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "management", "print-files", "tool-admin", "reports", "aircraft-constants", "new", "open", "pending", "history", "users", "systems", "components"].includes(requested) ? requested : "home";
+  if (!fullManager && ["management", "print-files", "tool-admin", "technicians", "users", "systems", "components", "reports", "aircraft-constants", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft"].includes(requested)) { location.replace("#home"); return; }
+  const selected = requested === "keys" || requested.startsWith("keys/") ? "keys" : requested === "closed" || requested === "in-progress" ? "open" : requested === "technicians" ? "users" : ["home", "catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "management", "print-files", "tool-admin", "reports", "aircraft-constants", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft", "new", "open", "pending", "history", "users", "systems", "components"].includes(requested) ? requested : "home";
   if (requested === "closed") document.querySelector("#fault-mode").value = "closed";
   if (selected === "open" && requested !== "closed" && (previousIssueRoute !== requested || previousManagerView !== "open")) document.querySelector("#fault-mode").value = "open-all";
   if (selected === "open") previousIssueRoute = requested;
   previousManagerView = selected;
   document.querySelector("#closed-review-filters").hidden = !["closed"].includes(document.querySelector("#fault-mode").value);
-  document.querySelector("#manager-back").hidden = !["catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "users", "systems", "components", "reports", "aircraft-constants", "print-files", "tool-admin"].includes(selected);
+  document.querySelector("#manager-back").hidden = !["catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "users", "systems", "components", "reports", "aircraft-constants", "print-files", "tool-admin", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft"].includes(selected);
   document.querySelectorAll("[data-open-stage]").forEach((link) => { if (link.dataset.openStage === (requested === "in-progress" ? "progress" : "start")) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current"); });
   document.querySelector("#issued-title").textContent = requested === "in-progress" ? "תקלות בתהליך" : "כל התקלות";
   document.querySelector("#reset-draft").hidden = requested !== "new" && requested !== "keys/create";
@@ -638,7 +644,7 @@ function showManagerView() {
   document.querySelector("#fault-nav").hidden = !["new", "open", "pending", "history"].includes(selected);
   document.querySelectorAll("[data-manager-view]").forEach((view) => { view.hidden = view.dataset.managerView !== (selected === "pending" ? "closed" : selected); });
   document.querySelectorAll("[data-view-link]").forEach((link) => {
-    const nav = ["new", "open", "pending", "history"].includes(selected) ? "faults" : ["users", "systems", "components", "reports", "aircraft-constants", "print-files", "tool-admin"].includes(selected) ? "management" : selected;
+    const nav = ["new", "open", "pending", "history"].includes(selected) ? "faults" : ["users", "systems", "components", "reports", "aircraft-constants", "print-files", "tool-admin", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft"].includes(selected) ? "management" : selected;
     if (link.dataset.viewLink === nav) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
@@ -794,6 +800,15 @@ function refreshFaultAircraftOptions() {
 }
 refreshFaultAircraftOptions();
 document.querySelector("#fault-squadron").addEventListener("change", () => { refreshFaultAircraftOptions(); renderIssueLists(); });
+document.addEventListener("ezeizo:aircraft-catalog-updated", () => {
+  const faultSquadron = document.querySelector("#fault-squadron"), historySquadron = document.querySelector("#history-squadron");
+  const previousFaultSquadron = faultSquadron.value, previousHistorySquadron = historySquadron.value;
+  for (const [select, previous, placeholder] of [[faultSquadron, previousFaultSquadron, "כל הטייסות"], [historySquadron, previousHistorySquadron, "בחר טייסת"]]) {
+    select.replaceChildren(new Option(placeholder, ""), ...Object.keys(SQUADRONS).map((name) => new Option(name, name)));
+    select.value = Object.hasOwn(SQUADRONS, previous) ? previous : "";
+  }
+  restorePickers(); refreshFaultAircraftOptions(); renderIssueLists();
+});
 for (const [inputId, optionsId, values] of [["history-aircraft", "history-aircraft-options", () => SQUADRONS[document.querySelector("#history-squadron").value]?.aircraft || []]]) {
   const input = document.getElementById(inputId), list = document.getElementById(optionsId);
   function showChoices() {
