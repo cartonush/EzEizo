@@ -1,7 +1,7 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js";
 import { DEFAULT_TOOLS } from "./tool-catalog.js?v=1.9.23";
 import { getAuth, onAuthStateChanged, getIdTokenResult, signInWithEmailAndPassword, createUserWithEmailAndPassword, setPersistence, inMemoryPersistence, deleteUser, signOut } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
-import { getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, onSnapshot, query, where, runTransaction, Timestamp, deleteField } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+import { getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, writeBatch, onSnapshot, query, where, runTransaction, Timestamp, deleteField } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-functions.js";
 
 const firebaseConfig = {
@@ -438,14 +438,47 @@ export function watchAircraftConstants(onChange, onError) {
   }, onError);
 }
 
+const aircraftCatalogRef = doc(db, "aircraftCatalog", "main");
+export async function readAircraftCatalog() {
+  const snapshot = await getDocFromServer(aircraftCatalogRef);
+  return snapshot.exists() ? snapshot.data() : null;
+}
+export function watchAircraftCatalog(onChange, onError) {
+  return onSnapshot(aircraftCatalogRef, (snapshot) => onChange(snapshot.exists() ? snapshot.data() : null), onError);
+}
+function aircraftCatalogPayload(catalog, managerUid) {
+  if (!Array.isArray(catalog?.squadrons) || !Array.isArray(catalog?.shelters) || !Array.isArray(catalog?.aircraft)) throw new Error("נתוני הקטלוג אינם תקינים.");
+  if (catalog.squadrons.some((item) => !item.id?.trim() || item.id.length > 40) || new Set(catalog.squadrons.map((item) => item.id.trim().toLocaleLowerCase())).size !== catalog.squadrons.length) throw new Error("יש לוודא ששמות הטייסות מלאים וייחודיים.");
+  if (catalog.shelters.some((item) => !item.id?.trim() || !item.name?.trim() || item.name.length > 40) || new Set(catalog.shelters.map((item) => item.id)).size !== catalog.shelters.length) throw new Error("יש לוודא ששמות ופרטי הדת״קים תקינים.");
+  const assignedShelterKeys = catalog.shelters.filter((item) => item.squadronId).map((item) => `${item.squadronId}\u0000${item.name.trim().toLocaleLowerCase()}`);
+  if (new Set(assignedShelterKeys).size !== assignedShelterKeys.length) throw new Error("לא ניתן לשייך שני דת״קים באותו שם לאותה טייסת.");
+  if (catalog.aircraft.some((item) => !/^[0-9]{3}$/.test(item.tail || "")) || new Set(catalog.aircraft.map((item) => item.tail)).size !== catalog.aircraft.length) throw new Error("מספרי המטוסים חייבים להיות בני שלוש ספרות וייחודיים.");
+  const squadronIds = new Set(catalog.squadrons.map((item) => item.id));
+  if ([...catalog.shelters, ...catalog.aircraft].some((item) => item.squadronId && !squadronIds.has(item.squadronId))) throw new Error("נמצא שיוך לטייסת שאינה קיימת.");
+  return { squadrons: catalog.squadrons, shelters: catalog.shelters, aircraft: catalog.aircraft, updatedAt: new Date().toISOString(), updatedBy: managerUid };
+}
+export async function saveAircraftCatalog(catalog, managerUid) {
+  await setDoc(aircraftCatalogRef, aircraftCatalogPayload(catalog, managerUid));
+}
+export async function deleteAircraftFromCatalog(catalog, aircraft, managerUid) {
+  if (!/^[0-9]{3}$/.test(aircraft)) throw new Error("מספר המטוס אינו תקין.");
+  const snapshot = await getDocsFromServer(query(collection(db, "aircraftConstants"), where("aircraft", "==", aircraft)));
+  const batch = writeBatch(db);
+  batch.set(aircraftCatalogRef, aircraftCatalogPayload(catalog, managerUid));
+  snapshot.docs.forEach((entry) => batch.delete(entry.ref));
+  await batch.commit();
+}
+
 export async function getAircraftConstants(squadron, aircraft) {
   if (!squadron || !aircraft) return null;
-  const snapshot = await getDocFromServer(doc(db, "aircraftConstants", `${squadron}_${aircraft}`));
-  return snapshot.exists() ? snapshot.data().constants || null : null;
+  const current = await getDocFromServer(doc(db, "aircraftConstants", `aircraft_${aircraft}`));
+  if (current.exists()) return current.data().constants || null;
+  const legacy = await getDocFromServer(doc(db, "aircraftConstants", `${squadron}_${aircraft}`));
+  return legacy.exists() ? legacy.data().constants || null : null;
 }
 
 export async function saveAircraftConstants(squadron, aircraft, constants, managerUid) {
-  await setDoc(doc(db, "aircraftConstants", `${squadron}_${aircraft}`), {
+  await setDoc(doc(db, "aircraftConstants", `aircraft_${aircraft}`), {
     squadron, aircraft, constants, updatedAt: new Date().toISOString(), updatedBy: managerUid
   });
 }
