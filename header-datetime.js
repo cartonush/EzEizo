@@ -9,7 +9,7 @@ export function startHeaderDateTime(root = document) {
   const weekdayFormatter = new Intl.DateTimeFormat("he-IL", { weekday: "long", timeZone: TIME_ZONE });
   const timeFormatter = new Intl.DateTimeFormat("he-IL", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: TIME_ZONE });
   const gregorianFormatter = new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "long", year: "numeric", timeZone: TIME_ZONE });
-  const hebrewFormatter = new Intl.DateTimeFormat("he-IL-u-ca-hebrew", { day: "numeric", month: "long", year: "numeric", timeZone: TIME_ZONE });
+  const hebrewFormatter = new Intl.DateTimeFormat("he-IL-u-ca-hebrew", { day: "numeric", month: "long", timeZone: TIME_ZONE });
   const update = () => {
     const now = new Date();
     weekdayTime.textContent = `${weekdayFormatter.format(now)} · ${timeFormatter.format(now)}`;
