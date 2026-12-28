@@ -206,11 +206,23 @@ service cloud.firestore {
       allow get, list: if isOperator();
       allow create, update: if isManager()
         && request.resource.data.keys().hasOnly(['squadron', 'aircraft', 'constants', 'updatedAt', 'updatedBy'])
-        && request.resource.data.squadron in ['101', '105', '109', 'מנ״ט']
-        && request.resource.data.aircraft is string
-        && id == request.resource.data.squadron + '_' + request.resource.data.aircraft
+        && request.resource.data.squadron is string && request.resource.data.squadron.size() <= 40
+        && request.resource.data.aircraft is string && request.resource.data.aircraft.matches('[0-9]{3}')
+        && (id == 'aircraft_' + request.resource.data.aircraft || id == request.resource.data.squadron + '_' + request.resource.data.aircraft)
         && request.resource.data.constants is map
         && request.resource.data.constants.keys().hasOnly(['HUD', 'CTVS', 'CAMERA', 'TFL', 'INS'])
+        && request.resource.data.updatedAt is string
+        && request.resource.data.updatedBy == request.auth.uid;
+      allow delete: if isManager();
+    }
+    match /aircraftCatalog/{id} {
+      allow get, list: if isOperator() || hasRole('technician');
+      allow create, update: if id == 'main' && isManager()
+        && request.resource.data.keys().hasAll(['squadrons', 'shelters', 'aircraft', 'updatedAt', 'updatedBy'])
+        && request.resource.data.keys().hasOnly(['squadrons', 'shelters', 'aircraft', 'updatedAt', 'updatedBy'])
+        && request.resource.data.squadrons is list
+        && request.resource.data.shelters is list
+        && request.resource.data.aircraft is list
         && request.resource.data.updatedAt is string
         && request.resource.data.updatedBy == request.auth.uid;
       allow delete: if false;

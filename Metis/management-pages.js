@@ -1,5 +1,5 @@
-import { watchAircraftConstants, saveAircraftConstants } from "../firebase-sync.js?v=1.9.23";
-import { SQUADRONS, SYSTEMS } from "./catalog.js?v=1.9.0";
+import { watchAircraftConstants, saveAircraftConstants } from "../firebase-sync.js?v=1.9.60";
+import { SQUADRONS, SYSTEMS } from "./catalog.js?v=1.9.1";
 import { downloadReportPdf } from "./report-pdf.js?v=1.7.6";
 import { downloadFile } from "./report-pdf.js?v=1.7.6";
 import { createFormPdf } from "./form-pdf.js?v=1.9.26";
@@ -44,8 +44,14 @@ function baseConstants() {
   return structuredClone(EzEizoData.defaultSheet.constants);
 }
 
+function profileForAircraft(squadron, aircraft) {
+  return aircraftProfiles.get(`aircraft_${aircraft}`)
+    || aircraftProfiles.get(`${squadron}_${aircraft}`)
+    || [...aircraftProfiles.values()].find((profile) => String(profile.aircraft) === String(aircraft));
+}
+
 export function constantsForAircraft(squadron, aircraft) {
-  const values = aircraftProfiles.get(`${squadron}_${aircraft}`)?.constants || {};
+  const values = profileForAircraft(squadron, aircraft)?.constants || {};
   return Object.fromEntries(Object.entries(baseConstants()).map(([group, entries]) => [group, entries.map(([name, initial]) => [name, String(values[group]?.[name] ?? initial)])]));
 }
 
@@ -59,7 +65,7 @@ function renderAircraftList() {
   const list = $("#constants-aircraft-list"); list.replaceChildren();
   if (!selectedSquadron) { list.textContent = "בחר טייסת כדי להציג את המטוסים שלה."; return; }
   SQUADRONS[selectedSquadron].aircraft.forEach((aircraft) => {
-    const button = element("button", `מטוס ${aircraft}${aircraftProfiles.has(`${selectedSquadron}_${aircraft}`) ? " · עודכן" : ""}`, "secondary-button");
+    const button = element("button", `מטוס ${aircraft}${profileForAircraft(selectedSquadron, aircraft) ? " · עודכן" : ""}`, "secondary-button");
     button.type = "button";
     if (selectedAircraft === aircraft) button.setAttribute("aria-current", "true");
     button.addEventListener("click", () => { selectedAircraft = aircraft; editorDirty = false; $("#constants-picker").hidden = true; renderConstantsEditor(); });
@@ -84,7 +90,7 @@ function renderConstantsEditor() {
     });
     card.append(grid); container.append(card);
   });
-  const profile = aircraftProfiles.get(`${selectedSquadron}_${selectedAircraft}`);
+  const profile = profileForAircraft(selectedSquadron, selectedAircraft);
   $("#constants-status").textContent = profile ? `עודכן לאחרונה: ${byDate(profile.updatedAt)}` : "ערכי הפתיחה זהים לקבועים שנמסרו לכל המטוסים.";
   delete $("#constants-status").dataset.state;
 }
@@ -118,6 +124,12 @@ export function initAircraftConstants({ user, onProfilesLoaded }) {
     renderAircraftList(); if (selectedAircraft && !editorDirty) renderConstantsEditor();
     onProfilesLoaded?.();
   }, (error) => { $("#constants-aircraft-list").textContent = `טעינת קבועים נכשלה: ${error.message}`; $("#constants-aircraft-list").dataset.state = "error"; });
+  document.addEventListener("ezeizo:aircraft-catalog-updated", () => {
+    selectOptions(squadronSelect, Object.keys(SQUADRONS), "בחר טייסת");
+    if (!SQUADRONS[selectedSquadron]) { selectedSquadron = ""; selectedAircraft = ""; }
+    if (selectedAircraft && !SQUADRONS[selectedSquadron]?.aircraft.includes(selectedAircraft)) { selectedAircraft = ""; editorDirty = false; $("#constants-editor").hidden = true; $("#constants-picker").hidden = false; }
+    renderAircraftList();
+  });
   renderAircraftList();
 }
 
@@ -445,6 +457,18 @@ export function initReports() {
       status.textContent = `${files.length} טפסים הורדו בקובץ ZIP אחד.`;
     } catch (error) { status.textContent = `הורדת הטפסים נכשלה: ${error.message}`; status.dataset.state = "error"; }
     finally { reportBusy = false; renderReport(); }
+  });
+  document.addEventListener("ezeizo:aircraft-catalog-updated", () => {
+    const previousSquadron = $("#report-squadron").value;
+    selectOptions($("#report-squadron"), Object.keys(SQUADRONS), "בחר טייסת");
+    if (Object.hasOwn(SQUADRONS, previousSquadron)) $("#report-squadron").value = previousSquadron;
+    $("#report-squadron").dispatchEvent(new Event("change"));
+    const selected = new Set([...squadronOptions.querySelectorAll("input:checked")].map((box) => box.value));
+    squadronOptions.replaceChildren(...Object.keys(SQUADRONS).map((name) => {
+      const label = element("label"), box = document.createElement("input"); box.type = "checkbox"; box.value = name; box.checked = selected.has(name);
+      label.append(box, makeSquadronEmblem(name) || document.createTextNode(""), document.createTextNode(` טייסת ${name}`)); return label;
+    }));
+    updateTechnicianSquadrons();
   });
   refreshReportSelectors(); renderReport();
 }

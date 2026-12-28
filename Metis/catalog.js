@@ -13,6 +13,7 @@ export const SQUADRONS = {
   },
   "מנ״ט": { shelters: ["מנ״ט", "מוסך"], aircraft: ["000"] }
 };
+export const ALL_AIRCRAFT = [...new Set(Object.values(SQUADRONS).flatMap(({ aircraft }) => aircraft.map(String)))].sort((a, b) => a.localeCompare(b, "he", { numeric: true }));
 
 export const WORKSHOPS = ["מוסך א", "מוסך ב", "כנפ״ת"];
 export const EW_SYSTEMS = ["גרניט", "אימפריה אקטיבית", "אימפריה פאסיבית"];
@@ -29,7 +30,7 @@ export function validateCatalogSelection(selected, draft) {
   if (!SQUADRONS[selected.squadron].shelters.includes(selected.shelter) || draft.shelter !== selected.shelter) return { field: "shelter", message: "בחר דת״ק מהרשימה של הטייסת." };
   if (selected.shelter === "מוסך" && (!WORKSHOPS.includes(selected.workshop) || draft.workshop !== selected.workshop)) return { field: "workshop", message: "בחר מוסך מתוך הרשימה." };
   if (selected.shelter !== "מוסך" && draft.workshop) return { field: "shelter", message: "יש לבחור מוסך רק כשדת״ק מוסך נבחר." };
-  if (!SQUADRONS[selected.squadron].aircraft.includes(selected.aircraft) || draft.aircraft !== selected.aircraft) return { field: "aircraft", message: "בחר מספר מטוס מתוך תוצאות החיפוש של הטייסת." };
+  if (!ALL_AIRCRAFT.includes(String(selected.aircraft)) || draft.aircraft !== selected.aircraft) return { field: "aircraft", message: "בחר מספר מטוס מתוך תוצאות החיפוש." };
   const system = SYSTEMS.find((item) => item.name === selected.systemName);
   if (!system || draft.systemName !== system.name || draft.systemCode !== system.code) return { field: "systemName", message: "בחר שם מערכת מהרשימה כדי למלא קוד מערכת." };
   if (!EW_SYSTEMS.includes(draft.ewSystem)) return { field: "ewSystem", message: "בחר חליפת ל״א מהרשימה." };
