@@ -1,5 +1,4 @@
-import { getAircraftCatalog, applyAircraftCatalog, persistAircraftCatalog } from "./aircraft-catalog.js?v=1.0.0";
-import { deleteAircraftFromCatalog } from "../firebase-sync.js?v=1.9.60";
+import { getAircraftCatalog, persistAircraftCatalog } from "./aircraft-catalog.js?v=1.0.0";
 
 const $ = (selector) => document.querySelector(selector);
 const make = (tag, text, className) => { const node = document.createElement(tag); if (text != null) node.textContent = text; if (className) node.className = className; return node; };
@@ -8,6 +7,8 @@ let selectedSquadron = "";
 let activeAssignment = null;
 let saving = false;
 let managerUid = "";
+let showArchived = false;
+const visible = item => Boolean(item.archived) === showArchived;
 
 function showStatus(selector, message, error = false) {
   const node = $(selector); node.textContent = message;
@@ -30,7 +31,7 @@ async function save(next, statusSelector) {
 
 function renderSquadrons() {
   const list = $("#squadrons-list"); list.replaceChildren();
-  for (const squadron of catalog.squadrons) {
+  for (const squadron of catalog.squadrons.filter(visible)) {
     const card = make("article", null, "issue-item"), title = make("strong", `טייסת ${squadron.id}`);
     const shelterCount = catalog.shelters.filter((item) => item.squadronId === squadron.id).length;
     const aircraftCount = catalog.aircraft.filter((item) => item.squadronId === squadron.id).length;
@@ -43,37 +44,39 @@ function renderSquadrons() {
       $("#squadron-aircraft").replaceChildren(...(aircraft.length ? aircraft : ["אין מטוסים משויכים"]).map((value) => make("li", value)));
       $("#squadron-detail").hidden = false;
     });
-    const remove = makeAction("מחק טייסת", async () => {
-      if (!window.confirm(`למחוק את טייסת ${squadron.id}? ${shelterCount} דת״קים ו־${aircraftCount} מטוסים יהפכו ללא משויכים. היסטוריית תקלות ומפתחות תישאר.`)) return;
+    const remove = makeAction(squadron.archived ? "שחזר טייסת" : "העבר לארכיון", async () => {
+      if (!window.confirm(squadron.archived ? "לשחזר את הטייסת?" : `להעביר את הטייסת לארכיון? ${shelterCount} דת״קים ו־${aircraftCount} מטוסים יהפכו ללא משויכים. כל הנתונים יישמרו.`)) return;
       const next = structuredClone(catalog);
-      next.squadrons = next.squadrons.filter((item) => item.id !== squadron.id);
+      next.squadrons.find(item => item.id === squadron.id).archived = !squadron.archived;
+      if (!squadron.archived) {
       next.shelters.forEach((item) => { if (item.squadronId === squadron.id) item.squadronId = ""; });
       next.aircraft.forEach((item) => { if (item.squadronId === squadron.id) item.squadronId = ""; });
+      }
       if (await save(next, "#squadron-admin-status")) { if (selectedSquadron === squadron.id) { selectedSquadron = ""; $("#squadron-detail").hidden = true; } renderAll(); }
-    }, true);
+    }, !squadron.archived);
     card.append(title, view, remove); list.append(card);
   }
-  if (!catalog.squadrons.length) list.textContent = "אין טייסות ברשימה.";
+  if (!catalog.squadrons.some(visible)) list.textContent = "אין טייסות ברשימה.";
 }
 
 function renderShelters() {
   const body = $("#shelters-table"); body.replaceChildren();
-  for (const shelter of [...catalog.shelters].sort((a, b) => a.name.localeCompare(b.name, "he"))) {
+  for (const shelter of catalog.shelters.filter(visible).sort((a, b) => a.name.localeCompare(b.name, "he"))) {
     const row = document.createElement("tr"); row.append(make("td", shelter.name), make("td", squadronLabel(shelter.squadronId)));
     const actions = document.createElement("td");
-    actions.append(makeAction("העבר / שייך", () => openAssignment("shelter", shelter.id, shelter.name, shelter.squadronId)));
-    actions.append(makeAction("מחק", async () => {
-      if (!window.confirm(`למחוק את דת״ק ${shelter.name}? רשומות היסטוריות של תקלות והטענות יישארו.`)) return;
-      const next = structuredClone(catalog); next.shelters = next.shelters.filter((item) => item.id !== shelter.id);
+    if (!shelter.archived) actions.append(makeAction("העבר / שייך", () => openAssignment("shelter", shelter.id, shelter.name, shelter.squadronId)));
+    actions.append(makeAction(shelter.archived ? "שחזר דת״ק" : "העבר לארכיון", async () => {
+      if (!window.confirm(shelter.archived ? "לשחזר את הדת״ק ללא שיוך?" : "להעביר את הדת״ק לארכיון? הנתונים יישמרו.")) return;
+      const next = structuredClone(catalog); const item = next.shelters.find(item => item.id === shelter.id); item.archived = !shelter.archived; item.squadronId = "";
       if (await save(next, "#shelter-admin-status")) renderAll();
-    }, true));
+    }, !shelter.archived));
     row.append(actions); body.append(row);
   }
 }
 
 function renderShelterAssignments() {
   const body = $("#shelter-assign-table"); body.replaceChildren();
-  for (const shelter of [...catalog.shelters].sort((a, b) => a.name.localeCompare(b.name, "he"))) {
+  for (const shelter of catalog.shelters.filter(item => !item.archived).sort((a, b) => a.name.localeCompare(b.name, "he"))) {
     const row = document.createElement("tr"); row.append(make("td", shelter.name), make("td", squadronLabel(shelter.squadronId)));
     const action = document.createElement("td"); action.append(makeAction(shelter.squadronId ? "העבר לטייסת אחרת" : "שייך לטייסת", () => openAssignment("shelter", shelter.id, shelter.name, shelter.squadronId)));
     row.append(action); body.append(row);
@@ -82,23 +85,15 @@ function renderShelterAssignments() {
 
 function renderAircraft() {
   const body = $("#aircraft-table"); body.replaceChildren();
-  for (const aircraft of [...catalog.aircraft].sort((a, b) => a.tail.localeCompare(b.tail, "he", { numeric: true }))) {
+  for (const aircraft of catalog.aircraft.filter(visible).sort((a, b) => a.tail.localeCompare(b.tail, "he", { numeric: true }))) {
     const row = document.createElement("tr"); row.append(make("td", aircraft.tail), make("td", squadronLabel(aircraft.squadronId)));
     const actions = document.createElement("td");
-    actions.append(makeAction(aircraft.squadronId ? "העבר לטייסת אחרת" : "שייך לטייסת", () => openAssignment("aircraft", aircraft.tail, aircraft.tail, aircraft.squadronId)));
-    actions.append(makeAction("מחק מטוס", async () => {
-      if (!window.confirm(`למחוק את מטוס ${aircraft.tail}? הקבועים שלו יימחקו. היסטוריית התקלות, הטענות והמפתחות תישאר.`)) return;
-      const next = structuredClone(catalog); next.aircraft = next.aircraft.filter((item) => item.tail !== aircraft.tail);
-      if (saving) return;
-      saving = true;
-      try {
-        await deleteAircraftFromCatalog(next, aircraft.tail, managerUid);
-        catalog = applyAircraftCatalog(next);
-        showStatus("#aircraft-admin-status", `מטוס ${aircraft.tail} נמחק. היסטוריית התקלות והמפתחות נשמרה.`);
-        renderAll();
-      } catch (error) { showStatus("#aircraft-admin-status", `מחיקת המטוס נכשלה: ${error.message}`, true); }
-      finally { saving = false; }
-    }, true));
+    if (!aircraft.archived) actions.append(makeAction(aircraft.squadronId ? "העבר לטייסת אחרת" : "שייך לטייסת", () => openAssignment("aircraft", aircraft.tail, aircraft.tail, aircraft.squadronId)));
+    actions.append(makeAction(aircraft.archived ? "שחזר מטוס" : "העבר לארכיון", async () => {
+      if (!window.confirm(aircraft.archived ? "לשחזר את המטוס ללא שיוך?" : "להעביר את המטוס לארכיון? הקבועים וכל ההיסטוריה יישמרו.")) return;
+      const next = structuredClone(catalog); const item = next.aircraft.find(item => item.tail === aircraft.tail); item.archived = !aircraft.archived; item.squadronId = "";
+      if (await save(next, "#aircraft-admin-status")) renderAll();
+    }, !aircraft.archived));
     row.append(actions); body.append(row);
   }
 }
@@ -108,7 +103,7 @@ function openAssignment(type, id, label, selected) {
   $("#catalog-assignment-title").textContent = type === "shelter" ? "שיוך דת״ק לטייסת" : "שיוך מטוס לטייסת";
   $("#catalog-assignment-description").textContent = `${type === "shelter" ? "דת״ק" : "מטוס"} ${label} · ${selected ? `משויך כרגע לטייסת ${selected}` : "ללא שיוך כרגע"}`;
   const select = $("#catalog-assignment-squadron");
-  select.replaceChildren(new Option("ללא שיוך", ""), ...catalog.squadrons.map(({ id: name }) => new Option(`טייסת ${name}`, name)));
+  select.replaceChildren(new Option("ללא שיוך", ""), ...catalog.squadrons.filter(item => !item.archived).map(({ id: name }) => new Option(`טייסת ${name}`, name)));
   select.value = selected || "";
   $("#catalog-assignment-status").textContent = "";
   $("#catalog-assignment-dialog").showModal();
@@ -121,41 +116,47 @@ function renderAll() {
 export function initAircraftAdmin(managerUser) {
   managerUid = managerUser.uid;
   catalog = getAircraftCatalog();
+  document.querySelectorAll("[data-catalog-archive-toggle]").forEach(button => button.addEventListener("click", () => { showArchived = !showArchived; document.querySelectorAll("[data-catalog-archive-toggle]").forEach(el => { el.textContent = showArchived ? "הצג פעילים" : "הצג ארכיון"; el.setAttribute("aria-pressed", String(showArchived)); }); $("#squadron-detail").hidden = true; document.querySelectorAll("#new-squadron-form, #new-shelter-form, #new-aircraft-form").forEach(form => { form.hidden = showArchived; }); renderAll(); }));
   $("#new-squadron-form").addEventListener("submit", async (event) => {
     event.preventDefault(); const name = event.currentTarget.elements.name.value.trim();
-    if (catalog.squadrons.some((item) => item.id.toLocaleLowerCase() === name.toLocaleLowerCase())) return showStatus("#squadron-admin-status", "הטייסת כבר קיימת.", true);
+    if (catalog.squadrons.some((item) => item.id.toLocaleLowerCase() === name.toLocaleLowerCase())) return showStatus("#squadron-admin-status", "הטייסת כבר קיימת. אם היא בארכיון, ניתן לשחזר אותה.", true);
     const next = structuredClone(catalog); next.squadrons.push({ id: name });
-    if (await save(next, "#squadron-admin-status")) { event.currentTarget.reset(); renderAll(); }
+    const form = event.currentTarget;
+    if (await save(next, "#squadron-admin-status")) { form.reset(); renderAll(); }
   });
   $("#new-shelter-form").addEventListener("submit", async (event) => {
     event.preventDefault(); const name = event.currentTarget.elements.name.value.trim();
-    if (catalog.shelters.some((item) => item.name.toLocaleLowerCase() === name.toLocaleLowerCase())) return showStatus("#shelter-admin-status", "דת״ק בשם הזה כבר קיים.", true);
+    if (catalog.shelters.some((item) => item.name.toLocaleLowerCase() === name.toLocaleLowerCase())) return showStatus("#shelter-admin-status", "דת״ק בשם הזה כבר קיים. אם הוא בארכיון, ניתן לשחזר אותו.", true);
     const next = structuredClone(catalog); next.shelters.push({ id: crypto.randomUUID(), name, squadronId: "" });
-    if (await save(next, "#shelter-admin-status")) { event.currentTarget.reset(); renderAll(); }
+    const form = event.currentTarget;
+    if (await save(next, "#shelter-admin-status")) { form.reset(); renderAll(); }
   });
   $("#new-aircraft-form").addEventListener("submit", async (event) => {
     event.preventDefault(); const tail = event.currentTarget.elements.tail.value.trim();
     if (!/^[0-9]{3}$/.test(tail)) return showStatus("#aircraft-admin-status", "יש להזין מספר זנב בן שלוש ספרות.", true);
-    if (catalog.aircraft.some((item) => item.tail === tail)) return showStatus("#aircraft-admin-status", "מספר המטוס כבר קיים.", true);
+    if (catalog.aircraft.some((item) => item.tail === tail)) return showStatus("#aircraft-admin-status", "מספר המטוס כבר קיים. אם הוא בארכיון, ניתן לשחזר אותו.", true);
     const next = structuredClone(catalog); next.aircraft.push({ tail, squadronId: "" });
-    if (await save(next, "#aircraft-admin-status")) { event.currentTarget.reset(); const message = `מטוס ${tail} נוצר. יש לשייך אותו לטייסת ולעדכן את הקבועים.`; showStatus("#aircraft-admin-status", message); renderAll(); window.alert(message); }
+    const form = event.currentTarget;
+    if (await save(next, "#aircraft-admin-status")) { form.reset(); const message = `מטוס ${tail} נוצר. יש לשייך אותו לטייסת ולעדכן את הקבועים.`; showStatus("#aircraft-admin-status", message); renderAll(); window.alert(message); }
   });
   $("#catalog-assignment-cancel").addEventListener("click", () => $("#catalog-assignment-dialog").close());
   $("#catalog-assignment-save").addEventListener("click", async () => {
     if (!activeAssignment) return;
     const squadronId = $("#catalog-assignment-squadron").value;
+    if (squadronId && !catalog.squadrons.some(item => item.id === squadronId && !item.archived)) return showStatus("#catalog-assignment-status", "הטייסת אינה זמינה עוד.", true);
     const next = structuredClone(catalog);
     if (activeAssignment.type === "shelter") {
-      const shelter = next.shelters.find((item) => item.id === activeAssignment.id);
-      if (squadronId && next.shelters.some((item) => item.id !== shelter.id && item.squadronId === squadronId && item.name.toLocaleLowerCase() === shelter.name.toLocaleLowerCase())) {
+      const shelter = next.shelters.find((item) => item.id === activeAssignment.id && !item.archived);
+      if (!shelter) return showStatus("#catalog-assignment-status", "הרשומה אינה זמינה עוד.", true);
+      if (squadronId && next.shelters.some((item) => !item.archived && item.id !== shelter.id && item.squadronId === squadronId && item.name.toLocaleLowerCase() === shelter.name.toLocaleLowerCase())) {
         showStatus("#catalog-assignment-status", "כבר קיים דת״ק בשם הזה בטייסת שנבחרה.", true); return;
       }
       shelter.squadronId = squadronId;
     }
-    else next.aircraft.find((item) => item.tail === activeAssignment.id).squadronId = squadronId;
+    else { const plane = next.aircraft.find(item => item.tail === activeAssignment.id && !item.archived); if (!plane) return showStatus("#catalog-assignment-status", "הרשומה אינה זמינה עוד.", true); plane.squadronId = squadronId; }
     const statusSelector = activeAssignment.type === "shelter" ? "#shelter-admin-status" : "#aircraft-admin-status";
     const button = $("#catalog-assignment-save"); button.disabled = true;
-    if (await save(next, statusSelector)) { $("#catalog-assignment-dialog").close(); renderAll(); }
+    if (await save(next, statusSelector)) { $("#catalog-assignment-dialog").close(); renderAll(); } else showStatus("#catalog-assignment-status", $(statusSelector).textContent, true);
     button.disabled = false;
   });
   document.addEventListener("ezeizo:aircraft-catalog-updated", (event) => { catalog = structuredClone(event.detail); renderAll(); });
