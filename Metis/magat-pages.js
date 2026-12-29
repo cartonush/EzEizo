@@ -4,7 +4,9 @@ let keyLoads = [];
 const dateKey = (value) => {
   if (!value) return "";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+  if (Number.isNaN(date.getTime())) return "";
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date).map(({type, value}) => [type, value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
 };
 const prettyDate = (value) => value ? new Date(`${value}T12:00:00`).toLocaleDateString("he-IL") : "—";
 const node = (tag, text, className) => { const item = document.createElement(tag); if (text != null) item.textContent = text; if (className) item.className = className; return item; };
@@ -56,7 +58,7 @@ function renderPermitTracking() {
 }
 
 function issuesForDate(date) {
-  return issues.filter((issue) => dateKey(issue.createdAt) === date && issue.status !== "cancelled")
+  return issues.filter((issue) => issue.status !== "cancelled" && [issue.createdAt, issue.closedAt, issue.closed?.state?.closedAt, issue.closed?.record?.closedAt, issue.status === "closed" ? issue.reviewedAt : null, ...(issue.reopenEvents || []).flatMap(event => [event.priorClosedAt, event.priorReviewedAt])].some(value => dateKey(value) === date))
     .sort((a, b) => String(a.sheet?.squadron || "").localeCompare(String(b.sheet?.squadron || "")) || String(a.sheet?.aircraft || "").localeCompare(String(b.sheet?.aircraft || "")) || String(a.sheet?.serial || "").localeCompare(String(b.sheet?.serial || "")));
 }
 
