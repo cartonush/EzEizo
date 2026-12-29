@@ -1,5 +1,5 @@
 import "./sheet-data.js?v=1.7.6";
-import { gate, revealApp, watchIssues, watchKeyLoads, watchComponents, watchToolCatalog, refreshTechnicianTasks, getIssue, startIssueWork, saveInitialIntake, addToolIntake, submitForReview, saveIssueWorkDraft, approveIssue, reopenIssue, updateClosedIssueReview } from "./firebase-sync.js?v=1.9.60";
+import { gate, revealApp, watchIssues, watchKeyLoads, watchComponents, watchToolCatalog, refreshTechnicianTasks, getIssue, startIssueWork, saveInitialIntake, addToolIntake, submitForReview, saveIssueWorkDraft, approveIssue, reopenIssue, updateClosedIssueReview } from "./firebase-sync.js?v=1.9.63";
 import { attachSignaturePad } from "./signature-canvas.js?v=1.9.31";
 import { validateTreatment } from "./mechanic-validation.js?v=1.9.39";
 import { attachTimeNow } from "./time-now.js?v=1.7.6";
@@ -12,7 +12,7 @@ import { makeSquadronEmblem } from "./squadron-emblems.js?v=1.9.19";
 import { attachToolPicker, catalogTool, toolNumberRecorded, updateToolCatalog } from "./tool-catalog.js?v=1.9.30";
 import { initToolIntakePopup } from "./mechanic/tool-intake-popup.js?v=1.9.42";
 import { initKeyToolIntakePopup } from "./mechanic/key-tool-intake-popup.js?v=1.9.42";
-import { initializeAircraftCatalog } from "./Metis/aircraft-catalog.js?v=1.0.0";
+import { initializeAircraftCatalog } from "./Metis/aircraft-catalog.js?v=1.1.0";
 
 const managerClosedView = location.pathname.toLowerCase().endsWith("/metis/closed.html");
 const currentUser = await gate(managerClosedView ? "operations" : "technician-faults");

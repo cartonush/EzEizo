@@ -1,0 +1,51 @@
+/* Shared UI metrics. Loaded after page-specific layouts. */
+:root {
+  --ui-font: Heebo, Arial, sans-serif;
+  --ui-primary: #176b96;
+  --ui-primary-hover: #0f567c;
+  --ui-text: #173b5d;
+  --ui-muted: #526b7e;
+  --ui-border: #c8dce7;
+  --ui-soft: #f3f8fb;
+  --ui-danger: #b3152b;
+  --ui-radius: 10px;
+  --ui-control-height: 44px;
+  --ui-control-size: 14px;
+}
+body, button, input, select, textarea { font-family: var(--ui-font); }
+.primary-button, .secondary-button, .back-to-queue, .keys-nav button, .squad-tabs button, .history-mode-tabs button, .review-tabs a {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: var(--ui-control-height); padding: 9px 14px; border-radius: var(--ui-radius);
+  font-size: var(--ui-control-size); font-weight: 700; line-height: 1.35; text-align: center; white-space: normal;
+  border: 1px solid var(--ui-border); text-decoration: none; cursor: pointer;
+}
+.primary-button, .keys-nav button[aria-current="page"], .squad-tabs button[aria-current="page"], .history-mode-tabs button[aria-pressed="true"], .review-tabs a[aria-current="page"] { background: var(--ui-primary); color: #fff; border-color: var(--ui-primary); }
+.primary-button:hover { background: var(--ui-primary-hover); }
+.secondary-button, .back-to-queue, .keys-nav button:not([aria-current="page"]), .squad-tabs button:not([aria-current="page"]), .history-mode-tabs button:not([aria-pressed="true"]), .review-tabs a:not([aria-current="page"]) { background: var(--ui-soft); color: var(--ui-primary); }
+.danger-button { color: var(--ui-danger); border-color: #e8b5bd; background: #fff3f4; margin-inline-start: 0; }
+button:disabled, input:disabled, select:disabled { cursor: not-allowed; opacity: .6; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #3987aa; outline-offset: 2px; }
+.input-field, .field-label, .signature-field .field-label { font-size: 14px; font-weight: 700; color: var(--ui-text); }
+.input-field input, .input-field select, .input-field textarea, .search-picker input, .list-search input, .keys-table input[type="text"], .keys-table input[type="search"], .keys-table select, .key-load-table input[type="search"], .key-load-table input[type="text"], .manager-constant-row input, .manager-action-row input, .attendance-table select { font-size: 16px; min-height: var(--ui-control-height); border-radius: var(--ui-radius); border: 1px solid var(--ui-border); }
+.text-box, .key-technician-note { font-size: 16px; border-radius: var(--ui-radius); }
+.section-heading h2 { font-size: 20px; } .section-kicker { font-size: 13px; } .section-note, .copy-status, .manager-home-tile span { font-size: 14px; }
+.header-actions .secondary-button, .header-actions .back-to-queue { min-height: 40px; font-size: 13px; padding: 7px 10px; border-radius: var(--ui-radius); color: #fff; background: #ffffff18; border-color: #ffffff65; white-space: nowrap; }
+.header-date-time { font-size: 12px; } .header-subtitle, .mechanic-topbar .header-subtitle, .manager-topbar .header-subtitle { font-size: 12px; }
+.manager-nav-link { font-size: 14px; border-radius: var(--ui-radius); }
+.manager-nav-link[aria-current="page"] { background: var(--ui-primary); border-color: var(--ui-primary); }
+#history-table th, #history-table td, #work-rows td, #work-rows th, #reference-table td, #reference-table th { font-size: 13px; }
+.report-stat span { font-size: 12px; } .report-stat strong { font-size: 18px; }
+.clear-signature, .add-row, .time-now-button { font-size: 13px; min-height: 36px; }
+#aircraft-table td:last-child, #shelters-table td:last-child, #shelter-assign-table td:last-child { white-space: normal; }
+#aircraft-table .secondary-button, #shelters-table .secondary-button, #shelter-assign-table .secondary-button { margin: 3px; white-space: normal; }
+[data-catalog-archive-toggle] { margin-block: 8px; }
+@media (max-width: 620px) {
+  .section-heading h2 { font-size: 18px; }
+  .header-actions .secondary-button, .header-actions .back-to-queue { font-size: 12px; padding-inline: 7px; }
+  .header-date-time { font-size: 11px; }
+  .manager-nav-link { font-size: 12px; }
+  .report-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #history-table table { min-width: 460px; }
+  .key-load-table { min-width: 420px; }
+  .directory-table .secondary-button { white-space: normal; }
+}

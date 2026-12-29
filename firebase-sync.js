@@ -1,7 +1,7 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js";
 import { DEFAULT_TOOLS } from "./tool-catalog.js?v=1.9.23";
 import { getAuth, onAuthStateChanged, getIdTokenResult, signInWithEmailAndPassword, createUserWithEmailAndPassword, setPersistence, inMemoryPersistence, deleteUser, signOut } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
-import { getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, writeBatch, onSnapshot, query, where, runTransaction, Timestamp, deleteField } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+import { getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, onSnapshot, query, where, runTransaction, Timestamp, deleteField } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-functions.js";
 
 const firebaseConfig = {
@@ -450,23 +450,50 @@ function aircraftCatalogPayload(catalog, managerUid) {
   if (!Array.isArray(catalog?.squadrons) || !Array.isArray(catalog?.shelters) || !Array.isArray(catalog?.aircraft)) throw new Error("נתוני הקטלוג אינם תקינים.");
   if (catalog.squadrons.some((item) => !item.id?.trim() || item.id.length > 40) || new Set(catalog.squadrons.map((item) => item.id.trim().toLocaleLowerCase())).size !== catalog.squadrons.length) throw new Error("יש לוודא ששמות הטייסות מלאים וייחודיים.");
   if (catalog.shelters.some((item) => !item.id?.trim() || !item.name?.trim() || item.name.length > 40) || new Set(catalog.shelters.map((item) => item.id)).size !== catalog.shelters.length) throw new Error("יש לוודא ששמות ופרטי הדת״קים תקינים.");
-  const assignedShelterKeys = catalog.shelters.filter((item) => item.squadronId).map((item) => `${item.squadronId}\u0000${item.name.trim().toLocaleLowerCase()}`);
+  const assignedShelterKeys = catalog.shelters.filter((item) => item.squadronId && !item.archived).map((item) => `${item.squadronId}\u0000${item.name.trim().toLocaleLowerCase()}`);
   if (new Set(assignedShelterKeys).size !== assignedShelterKeys.length) throw new Error("לא ניתן לשייך שני דת״קים באותו שם לאותה טייסת.");
   if (catalog.aircraft.some((item) => !/^[0-9]{3}$/.test(item.tail || "")) || new Set(catalog.aircraft.map((item) => item.tail)).size !== catalog.aircraft.length) throw new Error("מספרי המטוסים חייבים להיות בני שלוש ספרות וייחודיים.");
-  const squadronIds = new Set(catalog.squadrons.map((item) => item.id));
-  if ([...catalog.shelters, ...catalog.aircraft].some((item) => item.squadronId && !squadronIds.has(item.squadronId))) throw new Error("נמצא שיוך לטייסת שאינה קיימת.");
-  return { squadrons: catalog.squadrons, shelters: catalog.shelters, aircraft: catalog.aircraft, updatedAt: new Date().toISOString(), updatedBy: managerUid };
+  const squadronIds = new Set(catalog.squadrons.filter(item => !item.archived).map((item) => item.id));
+  if ([...catalog.shelters, ...catalog.aircraft].some((item) => !item.archived && item.squadronId && !squadronIds.has(item.squadronId))) throw new Error("נמצא שיוך לטייסת שאינה קיימת.");
+  return { squadrons: catalog.squadrons, shelters: catalog.shelters, aircraft: catalog.aircraft, updatedAt: new Date(Math.max(Date.now(), (Date.parse(catalog.updatedAt) || 0) + 1)).toISOString(), updatedBy: managerUid };
 }
 export async function saveAircraftCatalog(catalog, managerUid) {
-  await setDoc(aircraftCatalogRef, aircraftCatalogPayload(catalog, managerUid));
+  const payload = aircraftCatalogPayload(catalog, managerUid);
+  const existing = await getDocFromServer(aircraftCatalogRef);
+  const prior = existing.data();
+  if ((prior?.updatedAt || "") !== (catalog.updatedAt || "")) throw new Error("הקטלוג עודכן במכשיר אחר. נסה שוב לאחר הרענון.");
+  const changes = (oldItems, newItems, field) => (oldItems || []).filter(old => {
+    const next = newItems.find(item => item[field] === old[field]);
+    if (!next) throw new Error("לא ניתן למחוק רשומות מהקטלוג. יש להעביר לארכיון.");
+    return !old.archived && (next.archived || (old.squadronId || "") !== (next.squadronId || ""));
+  });
+  const planes = changes(prior?.aircraft, payload.aircraft, "tail");
+  const squads = changes(prior?.squadrons, payload.squadrons, "id");
+  const shelters = changes(prior?.shelters, payload.shelters, "id");
+  let counters = null;
+  if (planes.length || squads.length || shelters.length) {
+    counters = await Promise.all([getDocFromServer(counterRef), getDocFromServer(keyCounterRef)]);
+    const [faults, loads] = await Promise.all([getDocsFromServer(query(collection(db, "issues"), where("status", "in", ["open", "pendingReview"]))), getDocsFromServer(query(collection(db, "keyLoads"), where("status", "in", ["open", "pendingReview"]))) ]);
+    const affected = (squadron, shelter, tails) => squads.some(item => item.id === squadron) || shelters.some(item => item.squadronId === squadron && item.name === shelter) || planes.some(item => tails.includes(item.tail));
+    if (faults.docs.some(doc => { const sheet = doc.data().sheet || {}; return affected(sheet.squadron, sheet.shelter, [String(sheet.aircraft || "")]); }) || loads.docs.some(doc => { const load = doc.data(); return affected(load.squadron, load.shelter, [...(load.aircraftIds || []), ...(load.rows || []).map(row => row.aircraft)].map(String)); })) throw new Error("קיימת תקלה או הטענה פתוחה או ממתינה לסגירה הקשורה לרשומה. יש לסיים אותה לפני השינוי.");
+  }
+  return runTransaction(db, async transaction => {
+    const latest = await transaction.get(aircraftCatalogRef);
+    if ((latest.data()?.updatedAt || "") !== (catalog.updatedAt || "")) throw new Error("הקטלוג עודכן במכשיר אחר. נסה שוב לאחר הרענון.");
+    if (counters) {
+      const current = await Promise.all([transaction.get(counterRef), transaction.get(keyCounterRef)]);
+      if (current.some((entry, index) => entry.data()?.last !== counters[index].data()?.last)) throw new Error("נפתח טופס חדש בזמן השינוי. נסה שוב.");
+    }
+    transaction.set(aircraftCatalogRef, payload);
+    return payload;
+  });
 }
-export async function deleteAircraftFromCatalog(catalog, aircraft, managerUid) {
-  if (!/^[0-9]{3}$/.test(aircraft)) throw new Error("מספר המטוס אינו תקין.");
-  const snapshot = await getDocsFromServer(query(collection(db, "aircraftConstants"), where("aircraft", "==", aircraft)));
-  const batch = writeBatch(db);
-  batch.set(aircraftCatalogRef, aircraftCatalogPayload(catalog, managerUid));
-  snapshot.docs.forEach((entry) => batch.delete(entry.ref));
-  await batch.commit();
+
+async function assertActiveCatalogSelection(transaction, squadron, shelter, tails) {
+  const snapshot = await transaction.get(aircraftCatalogRef);
+  if (!snapshot.exists()) return;
+  const catalog = snapshot.data();
+  if (!catalog.squadrons?.some(item => item.id === squadron && !item.archived) || !catalog.shelters?.some(item => item.name === shelter && item.squadronId === squadron && !item.archived) || tails.some(tail => !catalog.aircraft?.some(item => item.tail === String(tail) && !item.archived))) throw new Error("בחירת הטייסת, הדת״ק או המטוס אינה עדכנית. יש לבחור מחדש.");
 }
 
 export async function getAircraftConstants(squadron, aircraft) {
@@ -474,7 +501,9 @@ export async function getAircraftConstants(squadron, aircraft) {
   const current = await getDocFromServer(doc(db, "aircraftConstants", `aircraft_${aircraft}`));
   if (current.exists()) return current.data().constants || null;
   const legacy = await getDocFromServer(doc(db, "aircraftConstants", `${squadron}_${aircraft}`));
-  return legacy.exists() ? legacy.data().constants || null : null;
+  if (legacy.exists()) return legacy.data().constants || null;
+  const older = await getDocsFromServer(query(collection(db, "aircraftConstants"), where("aircraft", "==", aircraft)));
+  return older.docs.map(entry => entry.data()).sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")))[0]?.constants || null;
 }
 
 export async function saveAircraftConstants(squadron, aircraft, constants, managerUid) {
@@ -525,6 +554,7 @@ export async function createIssue(sheet, assignee, preserveSerial = false) {
   return runTransaction(db, async (transaction) => {
     const [existing, counter] = await Promise.all([transaction.get(issueRef), transaction.get(counterRef)]);
     if (existing.exists()) return existing.data().sheet.serial;
+    await assertActiveCatalogSelection(transaction, sheet.squadron, sheet.shelter, [sheet.aircraft]);
     const last = Number(counter.data()?.last) || 0;
     const candidate = preserveSerial ? Number(sheet.serial) : 0;
     const next = candidate > last && candidate <= 9999999999 ? candidate : last + 1;
@@ -542,6 +572,7 @@ export async function createAssignedIssues(sheet, assignees) {
   const ref = doc(collection(db, "issues"));
   return runTransaction(db, async (transaction) => {
     const counter = await transaction.get(counterRef);
+    await assertActiveCatalogSelection(transaction, sheet.squadron, sheet.shelter, [sheet.aircraft]);
     const next = (Number(counter.data()?.last) || 0) + 1;
     if (next > 9999999999) throw new Error("מספרי התקלות אזלו.");
     const serial = String(next).padStart(10, "0");
@@ -562,6 +593,7 @@ export async function createManualIssue(sheet, managerUid) {
   const ref = doc(collection(db, "issues"));
   return runTransaction(db, async (transaction) => {
     const counter = await transaction.get(counterRef);
+    await assertActiveCatalogSelection(transaction, sheet.squadron, sheet.shelter, [sheet.aircraft]);
     const next = (Number(counter.data()?.last) || 0) + 1;
     if (next > 9999999999) throw new Error("מספרי התקלות אזלו.");
     const serial = String(next).padStart(10, "0");
@@ -658,6 +690,7 @@ export async function createKeyLoad(load) {
   const ref = doc(collection(db, "keyLoads"));
   return runTransaction(db, async (transaction) => {
     const counter = await transaction.get(keyCounterRef);
+    await assertActiveCatalogSelection(transaction, load.squadron, load.shelter, load.aircraftIds || (load.rows || []).map(row => row.aircraft));
     const next = (Number(counter.data()?.last) || 0) + 1;
     if (next > 999999999) throw new Error("מספרי ההטענות אזלו.");
     const serial = `K-${String(next).padStart(9, "0")}`;

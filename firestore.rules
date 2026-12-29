@@ -213,7 +213,7 @@ service cloud.firestore {
         && request.resource.data.constants.keys().hasOnly(['HUD', 'CTVS', 'CAMERA', 'TFL', 'INS'])
         && request.resource.data.updatedAt is string
         && request.resource.data.updatedBy == request.auth.uid;
-      allow delete: if isManager();
+      allow delete: if false;
     }
     match /aircraftCatalog/{id} {
       allow get, list: if isOperator() || hasRole('technician');
@@ -224,7 +224,8 @@ service cloud.firestore {
         && request.resource.data.shelters is list
         && request.resource.data.aircraft is list
         && request.resource.data.updatedAt is string
-        && request.resource.data.updatedBy == request.auth.uid;
+        && request.resource.data.updatedBy == request.auth.uid
+        && (!exists(/databases/$(database)/documents/aircraftCatalog/$(id)) || (request.resource.data.squadrons.size() >= resource.data.squadrons.size() && request.resource.data.shelters.size() >= resource.data.shelters.size() && request.resource.data.aircraft.size() >= resource.data.aircraft.size()));
       allow delete: if false;
     }
     match /systemCatalog/{id} {

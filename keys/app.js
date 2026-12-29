@@ -1,12 +1,12 @@
-import { gate, revealApp, watchKeyLoads, watchTechnicians, watchToolCatalog, createKeyLoad, assignLegacyKeyLoadSerial, closeKeyLoad, approveKeyLoad, saveKeyManagerReview, reopenKeyLoad, appendKeyLoadManagerNote, saveKeyWorkDraft, cancelKeyDispatch, saveKeyInitialIntake, startKeyWork } from "../firebase-sync.js?v=1.9.60";
+import { gate, revealApp, watchKeyLoads, watchTechnicians, watchToolCatalog, createKeyLoad, assignLegacyKeyLoadSerial, closeKeyLoad, approveKeyLoad, saveKeyManagerReview, reopenKeyLoad, appendKeyLoadManagerNote, saveKeyWorkDraft, cancelKeyDispatch, saveKeyInitialIntake, startKeyWork } from "../firebase-sync.js?v=1.9.63";
 import { attachSignaturePad } from "../signature-canvas.js?v=1.9.31";
-import { KEY_SQUADRONS, KEY_TASKS, KEY_TABLES, aircraftFor, allAircraft, sheltersFor, periodFor, alreadyLoadedForPeriod, compactRows, validateRows, keyHistoryByAircraft } from "./data.js?v=1.9.28";
+import { KEY_SQUADRONS, UNASSIGNED_HISTORY, KEY_TASKS, KEY_TABLES, aircraftFor, allAircraft, sheltersFor, periodFor, alreadyLoadedForPeriod, compactRows, validateRows, keyHistoryByAircraft } from "./data.js?v=1.9.29";
 import { attachTimeNow } from "../time-now.js?v=1.7.6";
 import { keyLoadTimeline } from "../lifecycle.js?v=1.9.23";
 import { createEditLock } from "../edit-lock.js?v=1.9.23";
 import { attachToolPicker, catalogTool, toolNumberRecorded, updateToolCatalog } from "../tool-catalog.js?v=1.9.30";
 import { makeSquadronEmblem } from "../squadron-emblems.js?v=1.9.19";
-import { initializeAircraftCatalog } from "../Metis/aircraft-catalog.js?v=1.0.0";
+import { initializeAircraftCatalog } from "../Metis/aircraft-catalog.js?v=1.1.0";
 
 export function initKeyPages({ user, embedded = false }) {
 const manager = embedded || !location.pathname.toLowerCase().includes("/mechanic/");
@@ -195,8 +195,10 @@ $("#create-key-load").addEventListener("click", async () => {
 });
 function renderHistory() {
   const tabs = $("#history-tabs"); tabs.replaceChildren();
-  KEY_SQUADRONS.forEach((name) => {
-    const button = make("button", `טייסת ${name}`); button.type = "button";
+  const historySquadrons = [...KEY_SQUADRONS, ...(aircraftFor(UNASSIGNED_HISTORY).length ? [UNASSIGNED_HISTORY] : [])];
+  if (!historySquadrons.includes(selectedSquadron)) selectedSquadron = historySquadrons[0] || "";
+  historySquadrons.forEach((name) => {
+    const button = make("button", name === UNASSIGNED_HISTORY ? "ללא שיוך" : `טייסת ${name}`); button.type = "button";
     const emblem = makeSquadronEmblem(name); if (emblem) button.prepend(emblem);
     if (selectedSquadron === name) button.setAttribute("aria-current", "page");
     button.addEventListener("click", () => { selectedSquadron = name; renderHistory(); }); tabs.append(button);
@@ -207,7 +209,7 @@ function renderHistory() {
   head.append(header); table.append(head);
   const body = document.createElement("tbody");
   aircraftFor(selectedSquadron).forEach((aircraft) => {
-    const record = history.get(`${selectedSquadron}_${aircraft}`);
+    const record = history.get(String(aircraft));
     const row = document.createElement("tr");
     const dateOf = (entry) => entry?.date ? entry.date.split("-").reverse().join("/") : "טרם הוטען";
     const latest = !record?.shach || (record?.blue && record.blue.completedAt > record.shach.completedAt) ? record?.blue : record?.shach;
