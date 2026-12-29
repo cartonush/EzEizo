@@ -16,7 +16,7 @@ import { makeSquadronEmblem } from "../squadron-emblems.js?v=1.9.19";
 import { enhanceManagerPickers, enhanceSelectPicker } from "./search-pickers.js?v=1.9.43";
 import { initToolAdmin } from "./tool-admin.js?v=1.9.33";
 import { initMagatPages, updateMagatPageData } from "./magat-pages.js?v=1.9.63";
-import { startHeaderDateTime } from "../header-datetime.js?v=1.9.60";
+import { startHeaderDateTime } from "../header-datetime.js?v=1.9.64";
 import { initializeAircraftCatalog } from "./aircraft-catalog.js?v=1.1.0";
 import { initAircraftAdmin } from "./aircraft-admin.js?v=1.1.0";
 
