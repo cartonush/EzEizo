@@ -2,9 +2,12 @@ import { SQUADRONS } from "../Metis/catalog.js?v=1.9.1";
 
 export const KEY_SQUADRONS = [];
 let catalogAircraft = [];
-export function updateAircraftOptions(squadrons, aircraft) {
+let unassignedAircraft = [];
+export const UNASSIGNED_HISTORY = "__unassigned__";
+export function updateAircraftOptions(squadrons, aircraft, unassigned = []) {
   KEY_SQUADRONS.splice(0, KEY_SQUADRONS.length, ...squadrons);
   catalogAircraft = [...aircraft];
+  unassignedAircraft = [...unassigned];
 }
 export const KEY_TASKS = [
   'תדריך בטיחות וניהול סיכונים ע"י מ"ע המחלקה / משלח המשימה (חתימת המשלח)',
@@ -25,7 +28,7 @@ export const KEY_TABLES = {
   taken: [{ key: "description", label: "תיאור קשיח / נצרך" }, { key: "removedFrom", label: "הוסר מרכיב / אזור" }, { key: "quantityIn", label: "כמות בכניסה" }, { key: "quantityOut", label: "כמות ביציאה" }, { key: "notes", label: "הערות", optional: true }],
   rejected: [{ key: "description", label: "תיאור הקשיח" }, { key: "quantity", label: "כמות" }, { key: "mascha", label: "מסחא" }, { key: "reason", label: "סיבת הפסילה" }]
 };
-export const aircraftFor = (squadron) => SQUADRONS[squadron]?.aircraft || [];
+export const aircraftFor = (squadron) => squadron === UNASSIGNED_HISTORY ? unassignedAircraft : SQUADRONS[squadron]?.aircraft || [];
 export const allAircraft = () => [...catalogAircraft].sort((a, b) => a.localeCompare(b, "he", { numeric: true }));
 export const sheltersFor = (squadron) => SQUADRONS[squadron]?.shelters || [];
 export function periodFor(date) {
@@ -36,7 +39,7 @@ export function periodFor(date) {
 }
 export function alreadyLoadedForPeriod(history, squadron, aircraft, date) {
   let period; try { period = periodFor(date).label; } catch { return false; }
-  const previous = [...history.entries()].filter(([key]) => key === `${squadron}_${aircraft}` || key.endsWith(`_${aircraft}`)).map(([, item]) => item);
+  const previous = [history.get(String(aircraft))];
   return previous.flatMap((item) => [item?.blue, item?.shach]).some((entry) => {
     if (!entry) return false;
     if (entry.period === period) return true;
@@ -54,14 +57,14 @@ export function keyHistoryByAircraft(loads) {
   for (const load of loads || []) {
     if (load.status !== "closed" || !load.reviewedAt && !load.completedAt || !Array.isArray(load.rows)) continue;
     load.rows.forEach((row, index) => {
-      const id = `${load.squadron}_${row.aircraft}`;
+      const id = String(row.aircraft);
       const entry = history.get(id) || { blue: null, shach: null };
       for (const [type, selected, done] of [
         ["blue", row.blue, load.work?.aircraft?.[index]?.blueDone],
         ["shach", row.shach, load.work?.aircraft?.[index]?.shachDone]
       ]) {
-        if (selected && done && (!entry[type] || load.completedAt > entry[type].completedAt)) {
-          entry[type] = { date: load.date, period: load.period, completedAt: load.completedAt, loadId: load.id };
+        if (selected && done && (!entry[type] || (load.completedAt || load.reviewedAt) > entry[type].completedAt)) {
+          entry[type] = { date: load.date, period: load.period, completedAt: load.completedAt || load.reviewedAt, loadId: load.id };
         }
       }
       history.set(id, entry);
