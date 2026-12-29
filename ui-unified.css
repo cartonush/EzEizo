@@ -50,8 +50,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .directory-table .secondary-button { white-space: normal; }
 }
 
-/* Keep the entire date strip on one line, with room for header actions. */
-@media (max-width: 1050px) {
-  .topbar:has(.header-date-time) { flex-wrap: wrap; }
-  .topbar:has(.header-date-time) .header-date-time { flex-basis: 100%; order: 99; justify-content: center; gap: .4em; overflow-x: auto; padding-block: 2px; }
-}
+/* Keep the date strip on a single line aligned with the right side of the header. */
+.topbar:has(.header-date-time) { flex-wrap: wrap; }
+.topbar:has(.header-date-time) .header-date-time { flex-basis: 100%; order: 99; justify-content: flex-start; text-align: right; gap: .4em; overflow-x: auto; padding-block: 2px; }

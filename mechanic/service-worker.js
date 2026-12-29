@@ -1,4 +1,4 @@
-const CACHE_NAME = "ezeizo-mechanic-v1.9.55";
+const CACHE_NAME = "ezeizo-mechanic-v1.9.56";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./apple-touch-icon.png", "../styles.css?v=1.9.31", "../app.js?v=1.9.46", "../edit-lock.js?v=1.9.23", "../sheet-data.js?v=1.7.6", "../firebase-sync.js?v=1.9.23", "../signature-canvas.js?v=1.9.31", "../time-now.js?v=1.7.6", "../lifecycle.js?v=1.9.23", "../mechanic-validation.js?v=1.9.39", "../icon.svg", "./keys.html", "../keys/app.js?v=1.9.46", "../keys/data.js?v=1.9.26", "../keys/styles.css?v=1.9.18", "../Metis/catalog.js?v=1.9.0", "../Metis/catalog-data.js?v=1.9.33", "../Metis/catalog-view.js?v=1.9.33", "../Metis/styles.css?v=1.9.23"];
 ASSETS.push("./tool-intake-popup.js?v=1.9.42", "./key-tool-intake-popup.js?v=1.9.42");
 ASSETS.push("../tool-catalog.js?v=1.9.30", "../squadron-emblems.js?v=1.9.19", "../assets/emblems/101.png", "../assets/emblems/105.png", "../assets/emblems/109.png", "../assets/emblems/mant.png", "../assets/emblems/avionics-combat.jpeg");
@@ -10,6 +10,7 @@ ASSETS.push("../app.js?v=1.9.50", "../firebase-sync.js?v=1.9.59", "../header-dat
 ASSETS.push("../app.js?v=1.9.51", "../firebase-sync.js?v=1.9.60", "../Metis/catalog.js?v=1.9.1", "../Metis/aircraft-catalog.js?v=1.0.0", "../Metis/management-pages.js?v=1.9.44", "../keys/app.js?v=1.9.49", "../keys/data.js?v=1.9.28");
 ASSETS.push("../app.js?v=1.9.53", "../firebase-sync.js?v=1.9.63", "../Metis/aircraft-catalog.js?v=1.1.0", "../keys/app.js?v=1.9.50", "../keys/data.js?v=1.9.29", "../ui-unified.css?v=1.0.0");
 ASSETS.push("../app.js?v=1.9.55", "../header-datetime.js?v=1.9.64", "../ui-unified.css?v=1.0.1");
+ASSETS.push("../ui-unified.css?v=1.0.2");
 const ASSET_URLS = new Set(ASSETS.map((path) => new URL(path, self.location.href).href));
 
 self.addEventListener("install", (event) => {
