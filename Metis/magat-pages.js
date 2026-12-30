@@ -63,7 +63,7 @@ function issuesForDate(date) {
 }
 
 function materialLines(rows = [], label) {
-  const valid = rows.filter((row) => row && Object.values(row).some((value) => String(value ?? "").trim()));
+  const valid = (Array.isArray(rows) ? rows : []).filter((row) => row && Object.values(row).some((value) => String(value ?? "").trim()));
   if (!valid.length) return `${label}: לא תועדו`;
   return `${label}: ${valid.map((row) => {
     const name = row.name || row.description || row.component || "פריט";
@@ -71,6 +71,21 @@ function materialLines(rows = [], label) {
     const quantity = row.quantityOut || row.quantity || row.quantityIn;
     return `${name}${serial}${quantity ? ` · כמות ${quantity}` : ""}`;
   }).join("; ")}`;
+}
+
+export function dailyReportEntry(issue) {
+  const state = (issue.status === "open" ? issue.workDraft?.state : issue.closed?.state) || issue.manualDetails || {};
+  const title = `טייסת ${issue.sheet?.squadron || "—"} · מטוס ${issue.sheet?.aircraft || "—"} · תקלה ${issue.sheet?.serial || "—"}`;
+  const status = issue.status === "closed" ? "סגורה" : issue.status === "pendingReview" ? "ממתינה לסגירה" : "פתוחה";
+  const lines = [
+    issue.sheet?.fault || "ללא תיאור תקלה",
+    `מצב: ${status} · זמן פתיחה: ${issue.createdAt ? new Date(issue.createdAt).toLocaleTimeString("he-IL", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" }) : "—"}`,
+    materialLines(state.removed, "הסרות"), materialLines(state.installed, "הרכבות"),
+    materialLines(state.taken, "קשיחים שנצרכו / נלקחו")
+  ];
+  // Initial intake is already reflected in the work draft when available.
+  if (!state.taken?.length && issue.intake?.taken?.length) lines[4] = materialLines(issue.intake.taken, "קשיחים שנקלטו בתחילת העבודה");
+  return { title, lines };
 }
 
 function renderDailyPreview() {
@@ -81,15 +96,9 @@ function renderDailyPreview() {
   const label = node("p", `${prettyDate(date)} · ${daily.length} תקלות`, "daily-report-count"); root.append(label);
   if (!daily.length) { root.append(node("p", "לא נמצאו תקלות בתאריך שנבחר.")); return; }
   for (const issue of daily) {
-    const state = issue.closed?.state || issue.workDraft?.state || issue.manualDetails || {};
+    const entry = dailyReportEntry(issue);
     const section = node("article", null, "daily-report-entry");
-    section.append(node("h3", `טייסת ${issue.sheet?.squadron || "—"} · מטוס ${issue.sheet?.aircraft || "—"} · תקלה ${issue.sheet?.serial || "—"}`));
-    section.append(node("p", issue.sheet?.fault || "ללא תיאור תקלה"));
-    const status = issue.status === "closed" ? "סגורה" : issue.status === "pendingReview" ? "ממתינה לסגירה" : "פתוחה";
-    section.append(node("p", `מצב: ${status} · זמן פתיחה: ${issue.createdAt ? new Date(issue.createdAt).toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }) : "—"}`));
-    section.append(node("p", materialLines(state.removed, "הסרות")), node("p", materialLines(state.installed, "הרכבות")));
-    section.append(node("p", materialLines(state.taken, "קשיחים שנצרכו / נלקחו במהלך העבודה")));
-    if (issue.intake?.taken?.length) section.append(node("p", materialLines(issue.intake.taken, "קשיחים שנקלטו בתחילת העבודה")));
+    section.append(node("h3", entry.title), ...entry.lines.map(line => node("p", line)));
     section.append(node("div", "הערות:", "daily-report-notes-label"), node("div", "", "daily-report-notes-space"));
     root.append(section);
   }
@@ -103,13 +112,8 @@ function printDailyReport() {
   const popup = window.open("", "_blank");
   if (!popup) { $("#daily-report-status").textContent = "הדפדפן חסם את חלון ההדפסה. אפשר לאפשר חלונות קופצים ולנסות שוב."; return; }
   const entries = daily.map((issue) => {
-    const state = issue.closed?.state || issue.workDraft?.state || issue.manualDetails || {};
-    const rows = (items) => (items || []).filter((item) => item && Object.values(item).some((value) => String(value ?? "").trim())).map((item) => {
-      const name = item.name || item.description || item.component || "פריט";
-      const details = [item.serial && `מס׳ ${item.serial}`, (item.quantityOut || item.quantity || item.quantityIn) && `כמות ${item.quantityOut || item.quantity || item.quantityIn}`].filter(Boolean).join(" · ");
-      return `<li>${escapeHtml(name)}${details ? ` · ${escapeHtml(details)}` : ""}</li>`;
-    }).join("") || "<li>לא תועדו</li>";
-    return `<article><h2>טייסת ${escapeHtml(issue.sheet?.squadron || "—")} · מטוס ${escapeHtml(issue.sheet?.aircraft || "—")} · תקלה ${escapeHtml(issue.sheet?.serial || "—")}</h2><p>${escapeHtml(issue.sheet?.fault || "ללא תיאור תקלה")}</p><h3>הסרות</h3><ul>${rows(state.removed)}</ul><h3>הרכבות</h3><ul>${rows(state.installed)}</ul><h3>קשיחים שנצרכו / נלקחו</h3><ul>${rows(state.taken)}</ul>${issue.intake?.taken?.length ? `<h3>קשיחים שנקלטו בתחילת העבודה</h3><ul>${rows(issue.intake.taken)}</ul>` : ""}<div class="notes"><strong>הערות:</strong><div></div><div></div></div></article>`;
+    const entry = dailyReportEntry(issue);
+    return `<article><h2>${escapeHtml(entry.title)}</h2>${entry.lines.map(line => `<p>${escapeHtml(line)}</p>`).join("")}<div class="notes"><strong>הערות:</strong><div></div><div></div></div></article>`;
   }).join("");
   popup.document.open();
   popup.document.write(`<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><title>סיום יום · ${escapeHtml(prettyDate(date))}</title><style>body{font:14px Arial,sans-serif;color:#172d40;margin:18mm}h1{font-size:22px}article{border:1px solid #8294a0;padding:12px;margin:0 0 12px;break-inside:avoid}h2{font-size:16px;margin:0 0 8px}h3{font-size:13px;margin:10px 0 4px}p{margin:6px 0}ul{margin:0;padding-right:20px}.notes{margin-top:12px}.notes div{height:27px;border-bottom:1px solid #7c8d97}@media print{body{margin:12mm}button{display:none}}</style><h1>דוחות מג״ת · סיום יום · ${escapeHtml(prettyDate(date))}</h1><p>מספר תקלות: ${daily.length}</p>${entries}<script>window.addEventListener('load',()=>setTimeout(()=>window.print(),250))<\/script></html>`);
