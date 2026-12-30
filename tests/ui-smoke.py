@@ -220,6 +220,7 @@ with sync_playwright() as p:
     if visual_output:
         def capture(page, label, errors):
             page.evaluate("document.fonts.ready")
+            page.evaluate("() => Promise.all([...document.querySelectorAll('.catalog-squadron-badge img')].filter(img=>img.getClientRects().length).map(img=>{img.loading='eager';return img.decode();}))")
             # Scroll containers are intentional; flag only visible controls outside
             # the viewport without a scrollable ancestor and document overflow.
             metrics=page.evaluate("""() => {

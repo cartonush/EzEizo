@@ -20,7 +20,7 @@ function squadronLabel(id) { return catalog.squadrons.find((item) => item.id ===
 function squadronBadge(id, label = squadronLabel(id)) {
   const badge = make("span", null, "catalog-squadron-badge");
   const emblem = id && makeSquadronEmblem(id);
-  if (emblem) badge.append(emblem);
+  if (emblem) { emblem.loading = "eager"; badge.append(emblem); }
   else if (id) {
     const placeholder = make("span", String(id).trim().slice(0, 2), "catalog-emblem-placeholder");
     placeholder.setAttribute("aria-hidden", "true");
