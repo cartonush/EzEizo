@@ -62,3 +62,17 @@ exports.completeTemporaryPassword = onCall({ region: "us-central1" }, async (req
   await roleRef.update({ passwordResetRequired: false, passwordResetAt: null });
   return { changed: true };
 });
+
+// Deploy separately with the other Cloud Functions. Auth context is supplied by the
+// platform, rather than trusting client-supplied actor names. Event IDs deduplicate retries.
+const { onDocumentWrittenWithAuthContext } = require("firebase-functions/v2/firestore");
+const { auditRecord, watchedCollections } = require("./audit");
+for (const collection of watchedCollections) {
+  exports["audit_" + collection] = onDocumentWrittenWithAuthContext(
+    { document: collection + "/{recordId}", retry: true },
+    async (event) => {
+      const record = auditRecord(collection, event);
+      if (record) await getFirestore().collection("auditEvents").doc(record.id).set(record.data);
+    }
+  );
+}
