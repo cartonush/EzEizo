@@ -1,14 +1,9 @@
-import { acquireEditLock, releaseEditLock, releaseMyEditLock, watchEditLock } from "./firebase-sync.js?v=1.9.23";
+import { acquireEditLock, releaseEditLock, releaseMyEditLock, watchEditLock } from "./firebase-sync.js?v=1.9.66";
 
 // The lease expires after a crashed window. A live editor renews it regularly.
 export function createEditLock({ kind, serialOrId, formId, user, onChange, manager = false }) {
-  const sessionKey = `ezeizo-edit-session:${user.uid}:${kind}:${serialOrId}`;
-  let session;
-  try { session = sessionStorage.getItem(sessionKey); } catch { /* Private storage can be unavailable. */ }
-  if (!session) {
-    session = crypto.randomUUID();
-    try { sessionStorage.setItem(sessionKey, session); } catch { /* The current tab can still use its in-memory lease. */ }
-  }
+  // Each document gets its own lease token: duplicated tabs can clone sessionStorage.
+  const session = crypto.randomUUID();
   let held = false, disposed = false, acquiring = false;
   let currentLock = null;
   const emit = (message) => { if (!disposed) onChange({ held, message, ownedByMe: !held && currentLock?.ownerUid === user.uid && currentLock?.session !== session }); };
