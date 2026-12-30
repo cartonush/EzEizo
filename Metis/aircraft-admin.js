@@ -1,4 +1,4 @@
-import { getAircraftCatalog, persistAircraftCatalog } from "./aircraft-catalog.js?v=1.0.0";
+import { getAircraftCatalog, persistAircraftCatalog } from "./aircraft-catalog.js?v=1.1.0";
 
 import { makeSquadronEmblem } from "../squadron-emblems.js?v=1.9.19";
 
