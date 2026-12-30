@@ -1,10 +1,11 @@
-import { watchToolCatalog, saveToolCatalog } from "../firebase-sync.js?v=1.9.23";
+import { watchToolCatalog, saveToolCatalog } from "../firebase-sync.js?v=1.9.66";
 import { DEFAULT_TOOLS, updateToolCatalog } from "../tool-catalog.js?v=1.9.30";
 
 export function initToolAdmin(user) {
   const form = document.querySelector("#tool-admin-form");
   const list = document.querySelector("#tool-admin-list");
   const status = document.querySelector("#tool-admin-status");
+  let version = "";
   let items = [...DEFAULT_TOOLS], ready = false, busy = false, available = true;
   function render() {
     list.replaceChildren();
@@ -19,7 +20,7 @@ export function initToolAdmin(user) {
       remove.addEventListener("click", async () => {
         if (busy || !window.confirm(`האם את/ה בטוח/ה שברצונך למחוק את הכלי ${tool.toolNumber} – ${tool.toolName}?`)) return;
         busy = true; remove.disabled = true;
-        try { await saveToolCatalog(items.filter((item) => item.toolNumber !== tool.toolNumber), user.uid); status.textContent = `הכלי ${tool.toolNumber} נמחק מהרשימה.`; delete status.dataset.state; }
+        try { await saveToolCatalog(items.filter((item) => item.toolNumber !== tool.toolNumber), user.uid, version); status.textContent = `הכלי ${tool.toolNumber} נמחק מהרשימה.`; delete status.dataset.state; }
         catch (error) { status.textContent = `המחיקה נכשלה: ${error.message}`; status.dataset.state = "error"; remove.disabled = false; }
         finally { busy = false; }
       });
@@ -27,7 +28,8 @@ export function initToolAdmin(user) {
     });
   }
   render();
-  watchToolCatalog((saved) => {
+  watchToolCatalog((saved, updatedAt) => {
+    version = updatedAt;
     items = saved === null ? [...DEFAULT_TOOLS] : saved;
     ready = true; available = true;
     form.querySelector('button[type="submit"]').disabled = false;
@@ -44,7 +46,7 @@ export function initToolAdmin(user) {
     const number = form.elements.toolNumber.value.trim(), name = form.elements.toolName.value.trim();
     if (items.some((item) => item.toolNumber.toLocaleLowerCase() === number.toLocaleLowerCase())) { status.textContent = "מספר הכלי כבר קיים ברשימה."; return; }
     busy = true; const button = form.querySelector('button[type="submit"]'); button.disabled = true;
-    try { await saveToolCatalog([...items, { toolNumber: number, toolName: name }], user.uid); form.reset(); status.textContent = `הכלי ${number} נוסף לרשימה.`; }
+    try { await saveToolCatalog([...items, { toolNumber: number, toolName: name }], user.uid, version); form.reset(); status.textContent = `הכלי ${number} נוסף לרשימה.`; }
     catch (error) { status.textContent = `ההוספה נכשלה: ${error.message}`; }
     finally { busy = false; button.disabled = false; }
   });
