@@ -11,7 +11,7 @@ exports.deleteTechnicianPermanently = onCall({ region: "us-central1" }, async (r
   if (!actor || actor.token.email !== "roisuissa6@gmail.com") throw new HttpsError("permission-denied", "רק המטיס מורשה למחוק משתמשים.");
   const db = getFirestore();
   const manager = await db.doc(`roles/${actor.uid}`).get();
-  if (manager.data()?.role !== "manager" || manager.data()?.active !== true) throw new HttpsError("permission-denied", "הרשאת המטיס אינה פעילה.");
+  if (!["manager", "systemAdmin"].includes(manager.data()?.role) || manager.data()?.active !== true) throw new HttpsError("permission-denied", "הרשאת המטיס אינה פעילה.");
 
   const uid = request.data?.uid;
   if (typeof uid !== "string" || !/^[a-zA-Z0-9_-]{8,128}$/.test(uid) || uid === actor.uid) throw new HttpsError("invalid-argument", "מזהה משתמש אינו תקין.");
@@ -33,7 +33,7 @@ exports.deleteTechnicianPermanently = onCall({ region: "us-central1" }, async (r
 async function requireManager(request) {
   if (!request.auth) throw new HttpsError("unauthenticated", "יש להתחבר כמטיס.");
   const role = await getFirestore().doc(`roles/${request.auth.uid}`).get();
-  if (role.data()?.role !== "manager" || role.data()?.active === false) throw new HttpsError("permission-denied", "המשתמש אינו מורשה גישה.");
+  if (!["manager", "systemAdmin"].includes(role.data()?.role) || role.data()?.active === false) throw new HttpsError("permission-denied", "המשתמש אינו מורשה גישה.");
 }
 
 exports.resetUserPassword = onCall({ region: "us-central1" }, async (request) => {
@@ -42,7 +42,7 @@ exports.resetUserPassword = onCall({ region: "us-central1" }, async (request) =>
   if (typeof uid !== "string" || !/^[a-zA-Z0-9_-]{8,128}$/.test(uid)) throw new HttpsError("invalid-argument", "מזהה המשתמש אינו תקין.");
   const roleRef = getFirestore().doc(`roles/${uid}`);
   const role = await roleRef.get();
-  if (!role.exists || role.data().active === false || !["manager", "technician"].includes(role.data().role)) throw new HttpsError("failed-precondition", "החשבון אינו פעיל.");
+  if (!role.exists || role.data().active === false || !["manager", "technician", "systemAdmin"].includes(role.data().role)) throw new HttpsError("failed-precondition", "החשבון אינו פעיל.");
   const temporaryPassword = Array.from({ length: 8 }, () => randomInt(0, 10)).join("");
   await getAuth().updateUser(uid, { password: temporaryPassword });
   await roleRef.update({ passwordResetRequired: true, passwordResetAt: new Date().toISOString() });
