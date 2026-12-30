@@ -14,7 +14,7 @@ export function initToolAdmin(user) {
     items.forEach((tool) => {
       const card = document.createElement("div"); card.className = "issue-item";
       const text = document.createElement("strong"); text.textContent = `${tool.toolNumber} · ${tool.toolName}`;
-      const remove = document.createElement("button"); remove.type = "button"; remove.className = "secondary-button"; remove.textContent = "מחק כלי";
+      const remove = document.createElement("button"); remove.type = "button"; remove.className = "secondary-button danger-button"; remove.textContent = "מחק כלי";
       remove.setAttribute("aria-label", `מחק כלי ${tool.toolNumber}`);
       remove.disabled = !available;
       remove.addEventListener("click", async () => {
@@ -51,3 +51,4 @@ export function initToolAdmin(user) {
     finally { busy = false; button.disabled = false; }
   });
 }
+

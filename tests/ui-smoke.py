@@ -18,12 +18,13 @@ url = f"http://127.0.0.1:{server.server_port}"
 source = (ROOT/"firebase-sync.js").read_text()
 exports = re.findall(r"export (?:async )?function (\w+)\(", source)
 # Each context gets synthetic authentication and no persisted production data.
-def fake_source(role):
+def fake_source(role, danger_fixtures=False):
     user = {"uid":"test-user","name":"בדיקה אוטומטית","isFullManager":role in ("manager","systemAdmin"),"isSystemAdmin":role=="systemAdmin","role":role if role in ("manager","systemAdmin") else "technician","magatCertified":role=="magat"}
     people = [{"uid":f"synthetic-{i}", "name":f"משתמש דמה {i}", "firstName":"משתמש","lastName":f"דמה {i}","personalNumber":str(9000000+i),"role":"technician","active":True,"magatCertified":i%3==0,"department":department,"serviceType":"קבע" if i%4==0 else "חובה","workStage":str([1,7,9,11][i%4]),"rank":"סמל","license":["אין","אוטומטי","ידני"][i%3],"attendanceStatus":["נוכח","רענון","גימלים"][i%3]} for i,department in enumerate(["דרג א","קשר","ברקת","תחקור","חלון לוגיסטי","הטסה"]*3,1)]
     # Synthetic long names, spaces and hyphens exercise the real table layout.
     for index, (first, last) in enumerate([("משתמש","דמה"),("אלכסנדר","משפחתדוגמהארוכה"),("משתמשבדיקהארוך","בן דוגמה"),("בדיקה","דוגמה-ארוכה-במיוחד"),("יהונתן","משתמש לדוגמה")]):
         people[index].update(firstName=first,lastName=last,name=f"{first} {last}")
+    if danger_fixtures: people[-1]["active"]=False
     sample_catalog={"squadrons":[{"id":"101"},{"id":"דמה ב"}],"shelters":[{"id":"demo-shelter","name":"דמה 1","squadronId":"101"},{"id":"demo-shelter-2","name":"דמה 2","squadronId":""}],"aircraft":[{"tail":"007","squadronId":"101"},{"tail":"008","squadronId":""},{"tail":"009","squadronId":"דמה ב","archived":True}],"updatedAt":"synthetic"}
     custom = {
         "gate":f"async () => ({json.dumps(user)})",
@@ -32,7 +33,7 @@ def fake_source(role):
         "watchAccounts":f"(callback) => {{queueMicrotask(()=>callback({json.dumps(people)})); return ()=>{{}};}}",
         "watchTechnicians":f"(callback) => {{queueMicrotask(()=>callback({json.dumps(people)})); return ()=>{{}};}}",
         "watchAircraftCatalog":"() => () => {}",
-        "watchToolCatalog":"(callback) => {queueMicrotask(()=>callback([], 'test')); return ()=>{};}",
+        "watchToolCatalog":"(callback) => {queueMicrotask(()=>callback(" + json.dumps([{"toolNumber":"DEMO","toolName":"פריט דמה"}] if danger_fixtures else []) + ", 'test')); return ()=>{};}",
         "watchDutyAssignments":"(week, callback) => {queueMicrotask(()=>callback([])); return ()=>{};}",
         "watchEditLock":"(kind,id,callback) => {queueMicrotask(()=>callback(null)); return ()=>{};}",
         "acquireEditLock":"async (kind,id,form,user,session) => { if(window.__lease && window.__lease !== session) return {held:false,ownerName:'test',ownerUid:user.uid,session:window.__lease}; window.__lease=session; return {held:true}; }",
@@ -63,9 +64,9 @@ with sync_playwright() as p:
         print(f"BLOCKED: Chromium could not launch. Install Playwright Chromium or set CHROMIUM_PATH. {exc}",file=sys.stderr)
         server.shutdown()
         raise SystemExit(2)
-    def open_page(role,path,width=1440):
+    def open_page(role,path,width=1440,danger_fixtures=False):
         context=browser.new_context(viewport={"width":width,"height":900},service_workers="block")
-        fake=fake_source(role)
+        fake=fake_source(role,danger_fixtures)
         def intercept(route):
             request=route.request.url
             if "/firebase-sync.js" in request: route.fulfill(status=200,content_type="application/javascript",body=fake)
@@ -217,6 +218,45 @@ with sync_playwright() as p:
             assert not errors,errors
         finally: ctx.close()
     case("desktop design review / controls / cards / emblems",design_review)
+    def danger_palette():
+        expected="rgb(207, 32, 53)"
+        white="rgb(255, 255, 255)"
+        def audit(page):
+            result=page.evaluate("""() => {
+              const controls=[...document.querySelectorAll('button')];
+              const danger=controls.filter(b=>b.matches('.danger-button,.remove-row,.clear-signature') || /^(מחק|העבר לארכיון|אשר ביטול שילוח|אפס סיסמה|איפוס$|נקה חתימה|הסר$)/.test(b.textContent.trim()));
+              const safe=controls.filter(b=>/^(שחזר|ביטול$|נקה סננ|נקה סינון|אפס בחירה|שמור$)/.test(b.textContent.trim()) && !b.matches('.clear-signature'));
+              const info=b=>({label:b.textContent.trim(),background:getComputedStyle(b).backgroundColor,color:getComputedStyle(b).color});
+              return {danger:danger.map(info),safe:safe.map(info)};
+            }""")
+            assert result["danger"],"no destructive controls rendered"
+            errors=[b for b in result["danger"] if b["background"]!=expected or b["color"]!=white]
+            assert not errors,errors
+            assert not [b for b in result["safe"] if b["background"]==expected],result["safe"]
+            return len(result["danger"])
+        ctx,page,errors=open_page("systemAdmin","/Metis/",1440,danger_fixtures=True)
+        try:
+            page.locator("main").wait_for(state="visible")
+            page.evaluate("location.hash='users'")
+            page.locator("#user-search").fill("90000")
+            page.get_by_role("button",name="מחק משתמש",exact=True).first.wait_for(state="visible")
+            assert page.locator("#removed-users-list button",has_text="מחק סופית").count()>0
+            assert page.locator("#tool-admin-list button",has_text="מחק כלי").count()>0
+            checked=audit(page)
+            page.evaluate("location.hash='aircraft'")
+            page.locator("#view-aircraft [data-catalog-archive-toggle]").click()
+            assert page.get_by_role("button",name="שחזר מטוס",exact=True).count()>0
+            checked+=audit(page)
+            assert not errors,errors
+        finally: ctx.close()
+        ctx,page,errors=open_page("technician","/mechanic/",1440)
+        try:
+            page.locator("main").wait_for(state="visible")
+            checked+=audit(page)
+            assert not errors,errors
+        finally: ctx.close()
+        print("DANGER PALETTE",checked,"controls checked across manager and technician",flush=True)
+    case("destructive palette / delete, archive, reset, signature and neutral actions",danger_palette)
     if visual_output:
         def capture(page, label, errors):
             page.evaluate("document.fonts.ready")
@@ -349,4 +389,5 @@ with sync_playwright() as p:
 server.shutdown()
 print(f"{sum(passed for _,passed in results)}/{len(results)} passed")
 raise SystemExit(0 if all(passed for _,passed in results) else 1)
+
 

@@ -144,7 +144,7 @@ function renderTeam(values = draft.teamUids) {
     if (uid && !input.value) draft.teamUids[index] = "";
     picker.append(input, list); label.append(picker); row.prepend(label);
     if (index >= 2) {
-      const remove = make("button", "הסר", "secondary-button"); remove.type = "button";
+      const remove = make("button", "הסר", "secondary-button danger-button"); remove.type = "button";
       remove.addEventListener("click", () => { draft.teamUids.splice(index, 1); renderTeam([...draft.teamUids]); saveDraft(); }); row.append(remove);
     }
     container.append(row);
@@ -294,7 +294,7 @@ function renderOpen() {
       card.append(editor);
       const cancel = make("details", undefined, "manager-note-editor");
       const reason = document.createElement("textarea"); reason.rows = 2; reason.maxLength = 500; reason.placeholder = "סיבת הביטול (חובה)"; reason.setAttribute("aria-label", `סיבת ביטול הטענה ${load.serial || load.id}`);
-      const confirm = make("button", "אשר ביטול שילוח", "secondary-button"); confirm.type = "button";
+      const confirm = make("button", "אשר ביטול שילוח", "secondary-button danger-button"); confirm.type = "button";
       const cancelStatus = make("p", "", "copy-status"); cancelStatus.setAttribute("role", "status");
       confirm.addEventListener("click", async () => {
         if (!reason.value.trim()) return setMessageOnNode(cancelStatus, "יש להזין סיבה לביטול השילוח.", true);
@@ -839,3 +839,4 @@ if (location.pathname.toLowerCase().includes("/keys/") || location.pathname.toLo
   await initializeAircraftCatalog({ seedIfMissing: Boolean(user.isFullManager), managerUid: user.uid, onError: (error) => console.error("טעינת קטלוג הטייסות והמטוסים נכשלה", error) });
   initKeyPages({ user });
 }
+

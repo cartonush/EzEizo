@@ -1,4 +1,4 @@
-const CACHE_NAME = "ezeizo-mechanic-v1.9.68";
+const CACHE_NAME = "ezeizo-mechanic-v1.9.68-danger4";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./apple-touch-icon.png", "../styles.css?v=1.9.31", "../app.js?v=1.9.46", "../edit-lock.js?v=1.9.23", "../sheet-data.js?v=1.7.6", "../firebase-sync.js?v=1.9.23", "../signature-canvas.js?v=1.9.31", "../time-now.js?v=1.7.6", "../lifecycle.js?v=1.9.23", "../mechanic-validation.js?v=1.9.39", "../icon.svg", "./keys.html", "../keys/app.js?v=1.9.46", "../keys/data.js?v=1.9.26", "../keys/styles.css?v=1.9.18", "../Metis/catalog.js?v=1.9.0", "../Metis/catalog-data.js?v=1.9.33", "../Metis/catalog-view.js?v=1.9.33", "../Metis/styles.css?v=1.9.23"];
 ASSETS.push("./tool-intake-popup.js?v=1.9.42", "./key-tool-intake-popup.js?v=1.9.42");
 ASSETS.push("../tool-catalog.js?v=1.9.30", "../squadron-emblems.js?v=1.9.19", "../assets/emblems/101.png", "../assets/emblems/105.png", "../assets/emblems/109.png", "../assets/emblems/mant.png", "../assets/emblems/avionics-combat.jpeg");
@@ -44,3 +44,6 @@ self.addEventListener("fetch", (event) => {
     } catch { return Response.error(); }
   })());
 });
+
+
+ASSETS.push("../ui-unified.css?v=1.0.4", "../keys/app.js?v=1.9.68.4");

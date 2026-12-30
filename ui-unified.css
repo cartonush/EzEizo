@@ -7,7 +7,7 @@
   --ui-muted: #526b7e;
   --ui-border: #c8dce7;
   --ui-soft: #f3f8fb;
-  --ui-danger: #b3152b;
+  --ui-danger: #cf2035;
   --ui-radius: 10px;
   --ui-control-height: 44px;
   --ui-control-size: 14px;
@@ -59,4 +59,28 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .copy-status[data-state="error"] { overflow-wrap: anywhere; }
 @media (max-width: 620px) {
   .topbar:has(.header-date-time) .header-date-time { min-width: 0; max-width: 100%; }
+}
+
+
+/* Destructive controls share one conspicuous, high-contrast palette.
+   Neutral dialog cancellation, navigation, filter clearing and restoration stay neutral. */
+button:is(.danger-button, .remove-row, .clear-signature),
+.header-actions button.danger-button {
+  background: var(--ui-danger);
+  color: #fff;
+  border-color: var(--ui-danger);
+}
+button:is(.danger-button, .remove-row, .clear-signature):not(:disabled):hover,
+.header-actions button.danger-button:not(:disabled):hover {
+  background: #ad1428;
+  border-color: #ad1428;
+  color: #fff;
+}
+button:is(.danger-button, .remove-row, .clear-signature):focus-visible {
+  outline: 2px solid var(--ui-danger);
+  outline-offset: 2px;
+}
+button:is(.remove-row, .clear-signature) {
+  border-radius: 8px;
+  padding-inline: 8px;
 }

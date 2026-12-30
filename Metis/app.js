@@ -1,12 +1,12 @@
 import "../sheet-data.js?v=1.7.6";
 import { gate, revealApp, installErrorJournal, watchErrorEvents, watchRecentAuditEvents, watchIssues, refreshManagerIssues, watchKeyLoads, watchAccounts, setAttendanceStatus, createIssue, createAssignedIssues, createManualIssue, createTechnician, setTechnicianPersonalNumber, updateAccountProfile, resetUserPassword, updateOpenIssueDefinition, setTechnicianActive, deleteTechnicianPermanently, assignIssue, appendIssueManagerNote, cancelIssueDispatch } from "../firebase-sync.js?v=1.9.68";
 import { SQUADRONS, ALL_AIRCRAFT, SYSTEMS, COMPONENTS_BY_SYSTEM, WORKSHOPS, EW_SYSTEMS, validateCatalogSelection } from "./catalog.js?v=1.9.1";
-import { initCatalogAdmin } from "./catalog-admin.js?v=1.9.33";
+import { initCatalogAdmin } from "./catalog-admin.js?v=1.9.68.4";
 import { initCatalogView } from "./catalog-view.js?v=1.9.33";
 import { resolveAssignees } from "./assignee-selection.js?v=1.7.6";
 import { attachSignaturePad } from "../signature-canvas.js?v=1.9.31";
 import { createEditLock } from "../edit-lock.js?v=1.9.68";
-import { initKeyPages } from "../keys/app.js?v=1.9.68";
+import { initKeyPages } from "../keys/app.js?v=1.9.68.4";
 import { initReports, updateReportData, initAircraftConstants, constantsForAircraft, closeConstantsEditor } from "./management-pages.js?v=1.9.68";
 import { FAULT_FILTERS, ORIGINS, filterIssues, componentHistory } from "./fault-taxonomy.js?v=1.8.0";
 import { renderAttendance, REGULAR_RANKS, PERMANENT_RANKS, LICENSES, DEPARTMENTS, WORK_STAGES, SERVICE_TYPES, permanentService } from "./attendance.js?v=1.9.68.2";
@@ -14,7 +14,7 @@ import { initDuties, updateDutyPeople } from "./duties.js?v=1.9.68";
 import { issueWorkStage, renderWorkStatus } from "./work-status.js?v=1.9.47";
 import { makeSquadronEmblem } from "../squadron-emblems.js?v=1.9.19";
 import { enhanceManagerPickers, enhanceSelectPicker } from "./search-pickers.js?v=1.9.43";
-import { initToolAdmin } from "./tool-admin.js?v=1.9.68";
+import { initToolAdmin } from "./tool-admin.js?v=1.9.68.4";
 import { initMagatPages, updateMagatPageData } from "./magat-pages.js?v=1.9.68";
 import { startHeaderDateTime } from "../header-datetime.js?v=1.9.64";
 import { initializeAircraftCatalog } from "./aircraft-catalog.js?v=1.1.0";
@@ -426,7 +426,7 @@ function addDefinitionEditor(card, issue) {
       input.addEventListener("blur", () => setTimeout(() => { if (!picker.contains(document.activeElement)) { list.hidden = true; input.setAttribute("aria-expanded", "false"); if (!row.dataset.uid) input.value = ""; } }, 120));
       choose(eligible.find((person) => person.uid === uid));
       picker.append(input, list); label.append(picker); row.append(label);
-      if (index >= 2) { const remove = document.createElement("button"); remove.type = "button"; remove.className = "secondary-button"; remove.textContent = "הסר";
+      if (index >= 2) { const remove = document.createElement("button"); remove.type = "button"; remove.className = "secondary-button danger-button"; remove.textContent = "הסר";
         remove.addEventListener("click", () => renderTeamEditor([...teamRows.children].filter((_, position) => position !== index).map((child) => child.dataset.uid))); row.append(remove); }
       teamRows.append(row);
     });
@@ -533,7 +533,7 @@ function addIssueCard(container, item, mode) {
     const cancel = document.createElement("details"); cancel.className = "manager-note-editor";
     const summary = document.createElement("summary"); summary.textContent = "ביטול שילוח משימה";
     const reason = document.createElement("textarea"); reason.rows = 2; reason.maxLength = 500; reason.placeholder = "סיבת הביטול (חובה)"; reason.setAttribute("aria-label", `סיבת ביטול שילוח תקלה ${item.serial}`);
-    const confirm = document.createElement("button"); confirm.type = "button"; confirm.className = "secondary-button"; confirm.textContent = "אשר ביטול שילוח";
+    const confirm = document.createElement("button"); confirm.type = "button"; confirm.className = "secondary-button danger-button"; confirm.textContent = "אשר ביטול שילוח";
     const feedback = document.createElement("p"); feedback.className = "copy-status"; feedback.setAttribute("role", "status");
     confirm.addEventListener("click", async () => {
       if (!reason.value.trim()) { feedback.textContent = "יש להזין סיבה לביטול השילוח."; feedback.dataset.state = "error"; return; }
@@ -822,7 +822,7 @@ function renderAssigneeSelectors(values = selectedAssigneeUids()) {
     picker.append(input, list); label.append(picker); row.prepend(label);
     setAssignee(eligible().find((person) => person.uid === uid));
     if (index >= 2) {
-      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'secondary-button'; remove.textContent = 'הסר';
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'secondary-button danger-button'; remove.textContent = 'הסר';
       remove.setAttribute('aria-label', `הסר ${roleLabel}`);
       remove.addEventListener('click', () => renderAssigneeSelectors(selectedAssigneeUids().filter((_, position) => position !== index)));
       row.append(remove);
@@ -1024,7 +1024,7 @@ function renderUsers() {
     const view = document.createElement("button"); view.type = "button"; view.className = "secondary-button"; view.textContent = "הצג תקלות סגורות";
     view.textContent = "היסטוריית טכנאי";
     view.addEventListener("click", () => { location.hash = "open"; showManagerView(); document.querySelector("#fault-mode").value = "technician-history"; document.querySelector("#fault-technician").value = person.uid; document.querySelector("#fault-technician").dispatchEvent(new Event("change", { bubbles: true })); renderIssueLists(); });
-    const reset = document.createElement("button"); reset.type = "button"; reset.className = "secondary-button"; reset.textContent = "אפס סיסמה";
+    const reset = document.createElement("button"); reset.type = "button"; reset.className = "secondary-button danger-button"; reset.textContent = "אפס סיסמה";
     reset.addEventListener("click", async () => {
       if (!window.confirm(`לאפס את הסיסמה של ${person.name}? הסיסמה הקודמת תפסיק לעבוד.`)) return;
       reset.disabled = true;
@@ -1032,7 +1032,7 @@ function renderUsers() {
       catch (error) { setStatus("#user-status", `איפוס הסיסמה נכשל: ${error.message}`, true); }
       finally { reset.disabled = false; }
     });
-    const action = document.createElement("button"); action.type = "button"; action.className = "secondary-button";
+    const action = document.createElement("button"); action.type = "button"; action.className = person.active ? "secondary-button danger-button" : "secondary-button";
     action.textContent = person.active ? "מחק משתמש" : "שחזר משתמש";
     action.addEventListener("click", async () => {
       if (person.active && assigned.some((issue) => issue.status === "open")) {
@@ -1131,4 +1131,5 @@ document.querySelector("#clear-dispatcher-signature").addEventListener("click", 
 if ("serviceWorker" in navigator && location.protocol !== "file:") {
   window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(() => {}));
 }
+
 
