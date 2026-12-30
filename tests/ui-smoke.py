@@ -93,7 +93,7 @@ with sync_playwright() as p:
             else:
                 page.evaluate("location.hash='management'")
                 page.wait_for_timeout(350)
-                assert page.locator('a[href="#aircraft-admin"]').is_visible()
+                assert page.locator('#view-management a[href="#aircraft-admin"]').is_visible()
             page.evaluate("location.hash='audit'")
             if role=="systemAdmin":
                 page.locator("#audit-date").wait_for(state="visible",timeout=3000)
