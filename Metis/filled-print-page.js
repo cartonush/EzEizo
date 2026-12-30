@@ -1,4 +1,4 @@
-import { gate, revealApp, getIssue, getAccountName, getAircraftConstants } from "../firebase-sync.js?v=1.9.66";
+import { gate, revealApp, getIssue, getAccountName, getAircraftConstants } from "../firebase-sync.js?v=1.9.67";
 import { createFilledFaultPdf } from "./filled-print.js?v=1.9.30";
 
 const status = document.querySelector("#print-status");
