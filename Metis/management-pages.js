@@ -1,4 +1,4 @@
-import { watchAircraftConstants, saveAircraftConstants } from "../firebase-sync.js?v=1.9.60";
+import { watchAircraftConstants, saveAircraftConstants } from "../firebase-sync.js?v=1.9.66";
 import { SQUADRONS, SYSTEMS } from "./catalog.js?v=1.9.1";
 import { downloadReportPdf } from "./report-pdf.js?v=1.7.6";
 import { downloadFile } from "./report-pdf.js?v=1.7.6";
@@ -16,6 +16,7 @@ let aircraftProfiles = new Map();
 let selectedAircraft = "";
 let selectedSquadron = "";
 let editorDirty = false;
+let editorVersion = "";
 let reportIssues = [];
 let reportLoads = [];
 let reportUsers = [];
@@ -76,6 +77,7 @@ function renderAircraftList() {
 function renderConstantsEditor() {
   const section = $("#constants-editor"); section.hidden = !selectedAircraft;
   if (!selectedAircraft) return;
+  editorVersion = aircraftProfiles.get(`aircraft_${selectedAircraft}`)?.updatedAt || "";
   $("#constants-aircraft-title").textContent = `טייסת ${selectedSquadron} · מטוס ${selectedAircraft}`;
   const container = $("#constants-fields"); container.replaceChildren();
   Object.entries(constantsForAircraft(selectedSquadron, selectedAircraft)).forEach(([group, entries]) => {
@@ -115,7 +117,7 @@ export function initAircraftConstants({ user, onProfilesLoaded }) {
       }
     }
     const button = $("#constants-save"); button.disabled = true;
-    try { await saveAircraftConstants(selectedSquadron, selectedAircraft, values, user.uid); editorDirty = false; $("#constants-status").textContent = "הקבועים נשמרו למטוס. תקלות חדשות שייפתחו למטוס יקבלו אותם."; delete $("#constants-status").dataset.state; }
+    try { await saveAircraftConstants(selectedSquadron, selectedAircraft, values, user.uid, editorVersion); editorDirty = false; $("#constants-status").textContent = "הקבועים נשמרו למטוס. תקלות חדשות שייפתחו למטוס יקבלו אותם."; delete $("#constants-status").dataset.state; }
     catch (error) { $("#constants-status").textContent = `השמירה נכשלה: ${error.message}`; $("#constants-status").dataset.state = "error"; }
     finally { button.disabled = false; }
   });
