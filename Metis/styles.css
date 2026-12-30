@@ -571,3 +571,8 @@ main:has(#view-work-status:not([hidden])) { width: min(1600px, calc(100% - 48px)
 @media (min-width: 621px) {
   .catalog-records .directory-table .catalog-row-actions > .secondary-button { min-height: 44px; height: 44px; }
 }
+.catalog-controls .section-note { margin: 12px 0 0; line-height: 1.5; }
+.catalog-admin-page .issue-item .catalog-squadron-badge > span:not(.catalog-emblem-placeholder) {
+  font-size: 16px; font-weight: 700; color: #173b5d;
+}
+.catalog-admin-page .issue-item .catalog-emblem-placeholder { color: #173b5d; }
