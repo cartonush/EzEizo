@@ -191,8 +191,29 @@ with sync_playwright() as p:
               for(const e of controls.filter(e=>e.matches('.primary-button,.secondary-button'))){const c=getComputedStyle(e);const key=[e.matches('.primary-button')?'primary':'secondary',c.fontFamily,c.fontSize,c.fontWeight,c.borderRadius,c.color,c.backgroundColor].join(' | ');styles[key]=(styles[key]||0)+1;}
               return {viewport:root.clientWidth,scrollWidth:root.scrollWidth,overflow:Math.max(0,root.scrollWidth-root.clientWidth),outside:outside.map(e=>({text:(e.innerText||e.getAttribute('aria-label')||e.id||e.tagName).slice(0,80),left:Math.round(e.getBoundingClientRect().left),right:Math.round(e.getBoundingClientRect().right)})),buttonStyles:styles};
             }""")
-            page.screenshot(path=str(visual_output/f"{label}.png"),full_page=True,animations="disabled",timeout=10000)
-            visual_results.append({"screen":label,**metrics,"pageErrors":list(errors)})
+            # Capture a real viewport per image, never a stitched full-page image.
+            # Long screens get overlapping scroll positions so the fixed nav
+            # stays at the bottom of each picture, just as the user sees it.
+            geometry=page.evaluate("() => ({y:window.scrollY,h:window.innerHeight,full:document.documentElement.scrollHeight})")
+            start=geometry["y"]
+            last=max(0,geometry["full"]-geometry["h"])
+            offsets=[start]
+            if not label.endswith("-filter") and start==0 and last>0:
+                step=max(200,geometry["h"]-150)
+                offsets=list(range(0,last+1,step))
+                if offsets[-1]!=last: offsets.append(last)
+            segments=[]
+            for i,offset in enumerate(offsets,1):
+                if offset!=page.evaluate("window.scrollY"):
+                    page.evaluate("(y) => window.scrollTo({top:y,behavior:'instant'})",offset)
+                    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+                filename=f"{label}.png" if i==1 else f"{label}-part-{i:02d}.png"
+                page.screenshot(path=str(visual_output/filename),full_page=False,animations="disabled",timeout=10000)
+                segments.append({"file":filename,"scrollY":page.evaluate("window.scrollY")})
+            if page.evaluate("window.scrollY")!=start:
+                page.evaluate("(y) => window.scrollTo({top:y,behavior:'instant'})",start)
+                page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+            visual_results.append({"screen":label,**metrics,"segments":segments,"pageErrors":list(errors)})
             print("VISUAL",label,"overflow",metrics["overflow"],"outside",len(metrics["outside"]),"errors",len(errors),flush=True)
         routes=["home","attendance","duties","catalog","work-status","permit-tracking","magat-reports","management","audit","tool-admin","print-files","keys","reports","aircraft-constants","new","open","pending","history","users","systems","components","aircraft-admin","squadrons","shelters","shelter-assign","aircraft"]
         def visual_manager(role,width,views):
