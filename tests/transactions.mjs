@@ -122,4 +122,59 @@ await test('audit does not store contents and event ID is stable',()=>{
   assert.equal(first.id,second.id);assert.deepEqual(first.data.fields,['name']);
   assert.equal(first.data.actorId,'test-a');assert.doesNotMatch(JSON.stringify(first),/secret/);
 });
+await test('admin and operator ranks / self-review prohibited except admin',()=>{
+  const tech={role:'technician'}, magat={role:'technician',magatCertified:true}, manager={role:'manager'}, admin={role:'systemAdmin'};
+  assert.equal(db.roleRank(tech),1);assert.equal(db.roleRank(magat),2);assert.equal(db.roleRank(manager),3);assert.equal(db.roleRank(admin),4);
+  assert.equal(db.mayReview(manager,'u',[{uid:'u',profile:manager}]),false);
+  assert.equal(db.mayReview(admin,'u',[{uid:'u',profile:admin}]),true);
+  assert.equal(db.mayReview(magat,'v',[{uid:'u',profile:manager}]),false);
+  assert.equal(db.mayReview(manager,'v',[{uid:'u',profile:manager}]),true);
+  assert.equal(db.mayReview(magat,'v',[{uid:'u',profile:tech}]),true);
+  assert.equal(db.mayReview({...manager,active:false},'v',[{uid:'u',profile:tech}]),false);
+  assert.equal(db.mayReview(manager,'v',[]),false);
+});
+await test('approval transaction refuses same author and lower rank',async()=>{
+  docs.clear();docs.set('roles/self',{role:'manager'});docs.set('roles/other',{role:'technician',magatCertified:true});
+  docs.set('issues/sample',{status:'pendingReview',closed:{record:{submittedBy:'self'}},startedBy:'self'});
+  await assert.rejects(db.approveIssue('sample','self','data:image/png;base64,test'));
+  await assert.rejects(db.approveIssue('sample','other','data:image/png;base64,test'));
+  assert.equal(docs.get('issues/sample').status,'pendingReview');
+  docs.set('roles/other',{role:'manager'});await db.approveIssue('sample','other','data:image/png;base64,test');
+  assert.equal(docs.get('issues/sample').status,'closed');
+});
+await test('admin self-review explicit exemption',async()=>{
+  docs.clear();docs.set('roles/admin',{role:'systemAdmin'});
+  docs.set('keyLoads/sample',{status:'pendingReview',completedBy:'admin',startedBy:'admin'});
+  await db.approveKeyLoad('sample','admin','data:image/png;base64,test',{});
+  assert.equal(docs.get('keyLoads/sample').reviewedBy,'admin');
+});
+await test('date and time formats, leap year, leading zeros',()=>{
+  assert.equal(db.validIsoDate('2026-02-29'),false);assert.equal(db.validIsoDate('2024-02-29'),true);
+  assert.equal(db.validIsoDate('29/12/2026'),false);assert.equal(db.validClock('24:00'),false);
+  assert.equal(db.validClock('09:05'),true);assert.equal(db.validClock('9:05'),false);
+  const record={date:'2026-12-30',time:'09:05',teamUids:['a','b'],aircraftIds:['001','002']};
+  assert.doesNotThrow(()=>db.validateNewKeyLoad(record));
+  assert.throws(()=>db.validateNewKeyLoad({...record,aircraftIds:['001','001']}));
+  assert.doesNotThrow(()=>db.validateNewKeyLoad({...record,aircraftIds:['001','001'],rows:[{aircraft:'001',blue:true},{aircraft:'001',shach:true}]}));
+  assert.throws(()=>db.validateNewKeyLoad({...record,aircraftIds:['001','001'],rows:[{aircraft:'001',blue:true},{aircraft:'001',blue:true}]}));
+  assert.throws(()=>db.validateNewKeyLoad({...record,teamUids:['a','a']}));
+  assert.throws(()=>db.validateNewKeyLoad({...record,aircraftIds:[1]}));
+});
+await test('daily report handles duplicate, malformed, opened and closed records',()=>{
+  const data=[null,{id:'new',createdAt:'2026-12-30T00:00:00Z'}, {id:'old',createdAt:'2026-12-01T00:00:00Z',closedAt:'2026-12-30T15:00:00Z'}, {id:'new',createdAt:'2026-12-30T00:00:00Z'}, {id:'invalid',createdAt:'not a date',reopenEvents:{}}, {id:'cancelled',status:'cancelled',createdAt:'2026-12-30T00:00:00Z'}];
+  assert.equal(reports.selectDailyIssues(data,'2026-12-30').length,2);
+  assert.equal(reports.selectDailyIssues(data,'2026-12-31').length,0);
+});
+await test('stale key work draft rejected without overwriting',async()=>{
+  docs.clear();docs.set('keyLoads/sample',{status:'open',teamUids:['test-a'],workDraft:{note:'new'}});
+  await db.acquireEditLock('key','sample','sample',user,'one');
+  await assert.rejects(db.saveKeyWorkDraft('sample','test-a',{note:'stale'},'one',JSON.stringify({note:'old'})));
+  assert.equal(docs.get('keyLoads/sample').workDraft.note,'new');
+  await db.saveKeyWorkDraft('sample','test-a',{note:'current'},'one',JSON.stringify({note:'new'}));
+  assert.equal(docs.get('keyLoads/sample').workDraft.note,'current');
+});
+await test('daily journal partition respects local midnight',()=>{
+  const sample=event({name:'old'},{name:'new'});sample.time='2026-12-30T22:00:00Z';
+  assert.equal(auditRecord('roles',sample).data.day,'2026-12-31');
+});
 console.log(passed+'/'+(passed+failed)+' passed');process.exitCode=failed?1:0;
