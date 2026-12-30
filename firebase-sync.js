@@ -4,6 +4,24 @@ import { getAuth, onAuthStateChanged, getIdTokenResult, signInWithEmailAndPasswo
 import { getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, onSnapshot, query, where, orderBy, limit, runTransaction, Timestamp, deleteField } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-functions.js";
 
+export function roleRank(profile) {
+  if (!profile) return 0;
+  return profile.role === "systemAdmin" ? 4 : profile.role === "manager" ? 3 : profile.role === "technician" ? (profile.magatCertified === true ? 2 : 1) : 0;
+}
+export function mayReview(profile, reviewer, contributors) {
+  if (profile?.active === false || profile?.passwordResetRequired === true) return false;
+  const rank = roleRank(profile);
+  if (rank < 2) return false;
+  if (rank === 4) return true;
+  return contributors.length > 0 && contributors.every(({ uid, profile: author }) => uid !== reviewer && roleRank(author) > 0 && rank >= roleRank(author));
+}
+async function requireIndependentReview(transaction, uid, contributorIds) {
+  const ids = [...new Set(contributorIds.filter(Boolean))];
+  const reviewer = (await transaction.get(doc(db, "roles", uid))).data();
+  const contributors = await Promise.all(ids.map(async author => ({ uid: author, profile: (await transaction.get(doc(db, "roles", author))).data() })));
+  if (!mayReview(reviewer, uid, contributors)) throw new Error("נדרש בודק אחר בעל הרשאה זהה או גבוהה יותר.");
+}
+
 const firebaseConfig = {
   apiKey: "AIzaSyDOFQALbwB8LTkdV3MSLE2BV7y6L0Tj1_g",
   authDomain: "ezeizo.firebaseapp.com",
@@ -345,7 +363,7 @@ export function gate(role) {
           getDoc(roleRef),
           new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 15000))
         ]);
-        const allowed = role === "operations" ? roleDoc.data()?.role === "manager" || (roleDoc.data()?.role === "technician" && roleDoc.data()?.magatCertified === true) : role === "technician-faults" ? ["technician", "manager"].includes(roleDoc.data()?.role) : roleDoc.data()?.role === role;
+        const allowed = role === "operations" ? roleRank(roleDoc.data()) >= 3 || (roleDoc.data()?.role === "technician" && roleDoc.data()?.magatCertified === true) : role === "technician-faults" ? ["technician", "manager", "systemAdmin"].includes(roleDoc.data()?.role) : role === "manager" ? roleRank(roleDoc.data()) >= 3 : roleDoc.data()?.role === role;
         if (!allowed || roleDoc.data()?.active === false) {
           panel.hidden = false;
           showSetup(user, "המשתמש אינו מורשה גישה.");
@@ -385,17 +403,26 @@ export function gate(role) {
         panel.remove();
         const logout = document.createElement("button");
         logout.type = "button"; logout.className = "secondary-button auth-logout"; logout.textContent = "התנתק";
-        logout.addEventListener("click", () => {
-          void endAccountSession({ release: true });
+        logout.addEventListener("click", async () => {
+          logout.disabled = true;
+          const tasks = [];
+          document.dispatchEvent(new CustomEvent("ezeizo:before-logout", { detail: { waitUntil: task => tasks.push(Promise.resolve(task)) } }));
+          try {
+            await Promise.race([Promise.all(tasks), new Promise((_, reject) => setTimeout(() => reject(new Error("זמן השמירה חלף")), 12000))]);
+            await endAccountSession({ release: true });
+          } catch {
+            logout.disabled = false;
+            if (window.confirm("לא ניתן לאשר שמירה בשרת. הטיוטה עשויה להישאר במכשיר בלבד. להתנתק בכל זאת?")) await endAccountSession({ release: true });
+          }
         });
         const headerActions = document.querySelector(".header-actions");
         if (headerActions) headerActions.append(logout);
         else document.querySelector(".topbar").append(logout);
         onSnapshot(doc(db, "roles", user.uid), (snapshot) => {
-          const stillAllowed = role === "operations" ? snapshot.data()?.role === "manager" || (snapshot.data()?.role === "technician" && snapshot.data()?.magatCertified === true) : role === "technician-faults" ? ["technician", "manager"].includes(snapshot.data()?.role) : snapshot.data()?.role === role;
-          if (!snapshot.exists() || snapshot.data().active === false || !stillAllowed || snapshot.data().passwordResetRequired === true || (role === "operations" && (snapshot.data().role === "manager") !== (roleDoc.data().role === "manager"))) location.reload();
+          const stillAllowed = role === "operations" ? roleRank(snapshot.data()) >= 3 || (snapshot.data()?.role === "technician" && snapshot.data()?.magatCertified === true) : role === "technician-faults" ? ["technician", "manager", "systemAdmin"].includes(snapshot.data()?.role) : role === "manager" ? roleRank(snapshot.data()) >= 3 : snapshot.data()?.role === role;
+          if (!snapshot.exists() || snapshot.data().active === false || !stillAllowed || snapshot.data().passwordResetRequired === true || roleRank(snapshot.data()) !== roleRank(roleDoc.data())) location.reload();
         }, () => { main.hidden = true; location.reload(); });
-        resolve({ uid: user.uid, email: user.email, name: roleDoc.data().name || "", isFullManager: roleDoc.data().role === "manager" });
+        resolve({ uid: user.uid, email: user.email, name: roleDoc.data().name || "", isFullManager: roleRank(roleDoc.data()) >= 3, isSystemAdmin: roleDoc.data().role === "systemAdmin" });
       } catch (error) {
         panel.hidden = false;
         showSetup(user, error.code === "permission-denied" ? "הסיסמה נכונה, אבל כללי Firestore עדיין חוסמים את בדיקת ההרשאה." : error.message === "timeout" ? "ההזדהות הצליחה, אך בדיקת ההרשאה מתעכבת. בדוק חיבור אינטרנט או נסה שוב." : `לא ניתן לבדוק הרשאה: ${error.message}`);
@@ -636,6 +663,7 @@ export async function approveManualIssue(id, uid, signature, managerReview) {
   await runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists() || !snapshot.data().manualPaper || snapshot.data().status !== "pendingReview") throw new Error("התקלה הידנית כבר אינה ממתינה לסגירה.");
+    await requireIndependentReview(transaction, uid, [snapshot.data().manualUpdatedBy || snapshot.data().manualCreatedBy]);
     if (!snapshot.data().manualDetails?.repair?.trim()) throw new Error("יש לשמור תחילה את תיאור התיקון והטיפול.");
     if (!signature?.startsWith("data:image/png;base64,") || signature.length <= 100) throw new Error("יש לחתום על בדיקת הדף.");
     const permits = [managerReview.trackingPermit, Boolean(managerReview.flightPermitUntil), Boolean(managerReview.approvalUntil)].filter(Boolean);
@@ -646,11 +674,11 @@ export async function approveManualIssue(id, uid, signature, managerReview) {
 
 export function watchTechnicians(onChange, onError) {
   return onSnapshot(collection(db, "roles"), (snapshot) => {
-    onChange(snapshot.docs.filter((entry) => entry.data().role === "technician").map((entry) => ({ uid: entry.id, ...entry.data() })));
+    onChange(snapshot.docs.filter((entry) => ["technician", "manager", "systemAdmin"].includes(entry.data().role)).map((entry) => ({ uid: entry.id, ...entry.data() })));
   }, onError);
 }
 export function watchAccounts(onChange, onError) {
-  return onSnapshot(collection(db, "roles"), (snapshot) => onChange(snapshot.docs.filter((entry) => ["technician", "manager"].includes(entry.data().role)).map((entry) => ({ uid: entry.id, ...entry.data() }))), onError);
+  return onSnapshot(collection(db, "roles"), (snapshot) => onChange(snapshot.docs.filter((entry) => ["technician", "manager", "systemAdmin"].includes(entry.data().role)).map((entry) => ({ uid: entry.id, ...entry.data() }))), onError);
 }
 
 export async function setAttendanceStatus(uid, status) {
@@ -706,7 +734,26 @@ export function watchKeyHistory(onChange, onError) {
   return onSnapshot(collection(db, "keyHistory"), (snapshot) => onChange(snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))), onError);
 }
 
+export function validIsoDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(value + "T00:00:00Z");
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+export function validClock(value) {
+  return typeof value === "string" && /^([01][0-9]|2[0-3]):[0-5][0-9]$/.test(value);
+}
+export function validateNewKeyLoad(load) {
+  if (!validIsoDate(load?.date) || !validClock(load?.time)) throw new Error("יש להזין תאריך ושעה תקינים.");
+  if (!Array.isArray(load.teamUids) || load.teamUids.length < 2 || load.teamUids.some(uid => typeof uid !== "string" || !uid.trim()) || new Set(load.teamUids).size !== load.teamUids.length) throw new Error("יש להזין צוות ללא משתמשים כפולים.");
+  const ids = load.aircraftIds || (Array.isArray(load.rows) ? load.rows.map(row => row.aircraft) : []);
+  if (!Array.isArray(ids) || !ids.length || ids.some(id => typeof id !== "string" || !/^\d{3}$/.test(id)) ) throw new Error("יש להזין מזהים תקינים.");
+  if (Array.isArray(load.rows)) {
+    const pairs = load.rows.flatMap(row => [row.blue && `${row.aircraft}:blue`, row.shach && `${row.aircraft}:shach`].filter(Boolean));
+    if (load.rows.some(row => !row.blue && !row.shach) || new Set(pairs).size !== pairs.length) throw new Error("יש לבחור ערך בכל שורה ולהימנע מכפילויות.");
+  } else if (new Set(ids).size !== ids.length) throw new Error("יש להימנע מכפילויות.");
+}
 export async function createKeyLoad(load) {
+  validateNewKeyLoad(load);
   const ref = doc(collection(db, "keyLoads"));
   return runTransaction(db, async (transaction) => {
     const counter = await transaction.get(keyCounterRef);
@@ -800,6 +847,7 @@ export async function approveKeyLoad(id, managerUid, signature, managerReview) {
   await runTransaction(db, async (transaction) => {
     const current = await transaction.get(ref);
     if (!current.exists() || current.data().status !== "pendingReview") throw new Error("ההטענה אינה ממתינה עוד לבדיקת מטיס.");
+    await requireIndependentReview(transaction, managerUid, [current.data().completedBy, current.data().startedBy]);
     if (!signature.startsWith("data:image/png;base64,")) throw new Error("יש לחתום לפני סגירת ההטענה.");
     transaction.update(ref, { status: "closed", reviewedAt: new Date().toISOString(), reviewedBy: managerUid, reviewerSignature: signature, managerReview });
   });
@@ -814,12 +862,13 @@ export async function saveKeyManagerReview(id, managerUid, managerReview) {
   });
 }
 
-export async function saveKeyWorkDraft(id, uid, work, session) {
+export async function saveKeyWorkDraft(id, uid, work, session, expectedDraft) {
   const ref = doc(db, "keyLoads", id);
   await runTransaction(db, async (transaction) => {
     await requireEditLock(transaction, "key", id, session, uid);
     const current = await transaction.get(ref);
     if (!current.exists() || current.data().status !== "open" || !current.data().teamUids.includes(uid)) throw new Error("ההטענה אינה פתוחה עוד לעריכה.");
+    if (expectedDraft !== undefined && JSON.stringify(current.data().workDraft || null) !== expectedDraft) throw new Error("הטיוטה השתנתה במערכת. פתח מחדש לפני שמירה.");
     transaction.update(ref, { workDraft: work, draftBy: uid });
   });
 }
@@ -883,7 +932,7 @@ export async function setTechnicianPersonalNumber(uid, personalNumber) {
   await runTransaction(db, async (transaction) => {
     const roleRef = doc(db, "roles", uid), numberRef = doc(db, "personalNumbers", personalNumber);
     const [role, number] = await Promise.all([transaction.get(roleRef), transaction.get(numberRef)]);
-    if (!role.exists() || !["technician", "manager"].includes(role.data().role)) throw new Error("המשתמש אינו קיים.");
+    if (!role.exists() || !["technician", "manager", "systemAdmin"].includes(role.data().role)) throw new Error("המשתמש אינו קיים.");
     if (role.data().personalNumber && role.data().personalNumber !== personalNumber) throw new Error("מספר אישי שכבר נקבע אינו ניתן לשינוי.");
     if (number.exists() && number.data().uid !== uid) throw new Error("המספר האישי כבר משויך למשתמש אחר.");
     if (role.data().personalNumber === personalNumber) return;
@@ -972,7 +1021,7 @@ export async function submitForReview(id, record, state, session) {
     if (current.data().sheet.serial !== record.serial) throw new Error("מספר התקלה אינו תואם.");
     if (!(current.data().teamUids || [current.data().assigneeUid]).includes(auth.currentUser?.uid)) throw new Error("השיוך לטכנאי השתנה. לא ניתן לשמור את הדף הזה.");
     if (!current.data().startedAt || !state.preflightSaved || !["verified", "notVerified", "notFault"].includes(state.repairClassification)) throw new Error("יש להשלים את בדיקת הבטיחות ואת סיווג התקלה לפני שליחה לבקרה.");
-    transaction.update(issueRef, { status: "pendingReview", closed: { record, state }, workDraft: deleteField() });
+    transaction.update(issueRef, { status: "pendingReview", closed: { record: { ...record, submittedBy: auth.currentUser?.uid }, state }, workDraft: deleteField() });
   });
 }
 
@@ -1053,6 +1102,7 @@ export async function approveIssue(id, reviewerUid, signature, managerReview = {
   await runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(issueRef);
     if (!snapshot.exists() || snapshot.data().status !== "pendingReview") throw new Error("הדף אינו ממתין עוד לבדיקת בודק.");
+    await requireIndependentReview(transaction, reviewerUid, [snapshot.data().closed?.record?.submittedBy || snapshot.data().assigneeUid, snapshot.data().startedBy]);
     if (!signature.startsWith("data:image/png;base64,")) throw new Error("יש לחתום על בדיקת הדף.");
     transaction.update(issueRef, { status: "closed", reviewedAt: new Date().toISOString(), reviewedBy: reviewerUid, reviewerSignature: signature, managerReview });
   });
@@ -1097,7 +1147,29 @@ export async function appendIssueManagerNote(id, note) {
   });
 }
 
-export function watchRecentAuditEvents(onChange, onError) {
-  return onSnapshot(query(collection(db, "auditEvents"), orderBy("at", "desc"), limit(100)),
+export function watchRecentAuditEvents(onChange, onError, day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date())) {
+  return onSnapshot(query(collection(db, "auditEvents"), where("day", "==", day), limit(200)),
     snapshot => onChange(snapshot.docs.map(entry => ({ id: entry.id, ...entry.data() }))), onError);
+}
+
+export function logClientError(uid, screen, kind) {
+  const at = new Date().toISOString();
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date(at));
+  return setDoc(doc(db, "errorEvents", crypto.randomUUID()), { uid, day, at, screen, kind });
+}
+
+// Do not record error text, URLs, form data, stack traces or other user-provided contents.
+export function installErrorJournal(user, screen) {
+  let count = 0, last = 0;
+  const record = kind => {
+    if (!user?.uid || count >= 20 || Date.now() - last < 5000) return;
+    last = Date.now(); count++;
+    void logClientError(user.uid, screen, kind).catch(() => {});
+  };
+  window.addEventListener("error", () => record("runtime"));
+  window.addEventListener("unhandledrejection", () => record("promise"));
+  document.addEventListener("ezeizo:connection-lost", () => record("connection"));
+}
+export function watchErrorEvents(day, onChange, onError) {
+  return onSnapshot(query(collection(db, "errorEvents"), where("day", "==", day), limit(200)), snapshot => onChange(snapshot.docs.map(entry => ({ id: entry.id, ...entry.data() }))), onError);
 }
