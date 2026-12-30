@@ -1,7 +1,7 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-app.js";
 import { DEFAULT_TOOLS } from "./tool-catalog.js?v=1.9.23";
 import { getAuth, onAuthStateChanged, getIdTokenResult, signInWithEmailAndPassword, createUserWithEmailAndPassword, setPersistence, inMemoryPersistence, deleteUser, signOut } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-auth.js";
-import { getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, onSnapshot, query, where, runTransaction, Timestamp, deleteField } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
+import { getFirestore, collection, doc, getDoc, getDocFromServer, getDocsFromServer, setDoc, updateDoc, onSnapshot, query, where, orderBy, limit, runTransaction, Timestamp, deleteField } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/13.3.0/firebase-functions.js";
 
 const firebaseConfig = {
@@ -506,9 +506,13 @@ export async function getAircraftConstants(squadron, aircraft) {
   return older.docs.map(entry => entry.data()).sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")))[0]?.constants || null;
 }
 
-export async function saveAircraftConstants(squadron, aircraft, constants, managerUid) {
-  await setDoc(doc(db, "aircraftConstants", `aircraft_${aircraft}`), {
-    squadron, aircraft, constants, updatedAt: new Date().toISOString(), updatedBy: managerUid
+export async function saveAircraftConstants(squadron, aircraft, constants, managerUid, expectedUpdatedAt) {
+  const ref = doc(db, "aircraftConstants", `aircraft_${aircraft}`);
+  await runTransaction(db, async (transaction) => {
+    const current = await transaction.get(ref);
+    if (expectedUpdatedAt !== undefined && (current.data()?.updatedAt || "") !== expectedUpdatedAt)
+      throw new Error("הנתונים עודכנו בחלון אחר. סגור את העריכה ופתח מחדש לפני שמירה.");
+    transaction.set(ref, { squadron, aircraft, constants, updatedAt: new Date().toISOString(), updatedBy: managerUid });
   });
 }
 
@@ -525,7 +529,7 @@ export async function getAccountName(uid) {
 
 export function watchToolCatalog(onChange, onError) {
   return onSnapshot(doc(db, "toolCatalog", "catalog"),
-    (snapshot) => onChange(snapshot.exists() ? snapshot.data().items || [] : null), onError);
+    (snapshot) => onChange(snapshot.exists() ? snapshot.data().items || [] : null, snapshot.data()?.updatedAt || ""), onError);
 }
 
 function duplicateToolNumbers(tools) {
@@ -543,10 +547,16 @@ async function requireCatalogTools(transaction, tools, previous = []) {
   }
 }
 
-export async function saveToolCatalog(items, managerUid) {
+export async function saveToolCatalog(items, managerUid, expectedUpdatedAt) {
   if (!Array.isArray(items) || items.length > 100 || items.some((item) => !item.toolNumber?.trim() || !item.toolName?.trim() || item.toolNumber.length > 50 || item.toolName.length > 100)) throw new Error("יש למלא שם ומספר לכל כלי.");
   if (new Set(items.map((item) => item.toolNumber.trim().toLocaleLowerCase())).size !== items.length) throw new Error("מספר כלי מופיע יותר מפעם אחת.");
-  await setDoc(doc(db, "toolCatalog", "catalog"), { items: items.map((item) => ({ toolNumber: item.toolNumber.trim(), toolName: item.toolName.trim() })), updatedAt: new Date().toISOString(), updatedBy: managerUid });
+  const ref = doc(db, "toolCatalog", "catalog");
+  await runTransaction(db, async (transaction) => {
+    const current = await transaction.get(ref);
+    if (expectedUpdatedAt !== undefined && (current.data()?.updatedAt || "") !== expectedUpdatedAt)
+      throw new Error("רשימת הכלים השתנתה בחלון אחר. נסה שוב לאחר טעינת הרשימה המעודכנת.");
+    transaction.set(ref, { items: items.map((item) => ({ toolNumber: item.toolNumber.trim(), toolName: item.toolName.trim() })), updatedAt: new Date().toISOString(), updatedBy: managerUid });
+  });
 }
 
 export async function createIssue(sheet, assignee, preserveSerial = false) {
@@ -652,9 +662,14 @@ export function watchDutyAssignments(week, onChange, onError) {
     (snapshot) => onChange(snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() }))), onError);
 }
 
-export async function saveDutyAssignment(week, day, role, assignees) {
-  await setDoc(doc(db, "dutyAssignments", `${week}_${day}_${role}`),
-    { week, day, role, assignees, updatedAt: new Date().toISOString() });
+export async function saveDutyAssignment(week, day, role, assignees, expectedUpdatedAt) {
+  const ref = doc(db, "dutyAssignments", `${week}_${day}_${role}`);
+  await runTransaction(db, async (transaction) => {
+    const current = await transaction.get(ref);
+    if (expectedUpdatedAt !== undefined && (current.data()?.updatedAt || "") !== expectedUpdatedAt)
+      throw new Error("השיבוץ השתנה בחלון אחר. בחר מחדש.");
+    transaction.set(ref, { week, day, role, assignees, updatedAt: new Date().toISOString() });
+  });
 }
 export function watchSystems(onChange, onError) {
   return onSnapshot(collection(db, "systemCatalog"), (snapshot) => onChange(snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data() }))), onError);
@@ -680,6 +695,11 @@ export async function archiveComponent(item) {
 export function watchKeyLoads(onChange, onError, technicianUid = null) {
   const source = technicianUid ? query(collection(db, "keyLoads"), where("teamUids", "array-contains", technicianUid)) : collection(db, "keyLoads");
   return onSnapshot(source, (snapshot) => onChange(snapshot.docs.map((item) => ({ id: item.id, ...item.data() }))), onError);
+}
+
+export async function getKeyLoad(id) {
+  const snapshot = await getDocFromServer(doc(db, "keyLoads", id));
+  return snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null;
 }
 
 export function watchKeyHistory(onChange, onError) {
@@ -1014,13 +1034,14 @@ export async function addToolIntake(id, uid, batch, session) {
   });
 }
 
-export async function saveIssueWorkDraft(id, uid, state, session, savedAt = new Date().toISOString()) {
+export async function saveIssueWorkDraft(id, uid, state, session, savedAt = new Date().toISOString(), expectedDraftAt) {
   const ref = doc(db, "issues", id);
   await runTransaction(db, async (transaction) => {
     const current = await transaction.get(ref);
     if (!current.exists() || current.data().status !== "open") throw new Error("התקלה אינה פתוחה עוד.");
     if (!(current.data().teamUids || [current.data().assigneeUid]).includes(uid)) throw new Error("אינך משויך לצוות התקלה.");
     await requireEditLock(transaction, "issue", current.data().sheet.serial, session, uid);
+    if (expectedDraftAt !== undefined && (current.data().workDraft?.savedAt || "") !== expectedDraftAt) throw new Error("הטיוטה עודכנה בחלון אחר. יש לפתוח מחדש לפני שמירה.");
     if (state.preflightSaved && !current.data().startedAt) throw new Error("יש לחתום על מטוס בטוח לאחזקה לפני שמירת העבודה.");
     transaction.update(ref, { workDraft: { state, savedAt, savedBy: uid } });
   });
@@ -1074,4 +1095,9 @@ export async function appendIssueManagerNote(id, note) {
     if (next.length > 2000) throw new Error("הגעת למגבלת ההערות בתקלה זו.");
     transaction.update(ref, { "sheet.managerNotes": next });
   });
+}
+
+export function watchRecentAuditEvents(onChange, onError) {
+  return onSnapshot(query(collection(db, "auditEvents"), orderBy("at", "desc"), limit(100)),
+    snapshot => onChange(snapshot.docs.map(entry => ({ id: entry.id, ...entry.data() }))), onError);
 }
