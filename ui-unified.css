@@ -64,19 +64,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 /* Destructive controls share one conspicuous, high-contrast palette.
    Neutral dialog cancellation, navigation, filter clearing and restoration stay neutral. */
-button:is(.danger-button, .remove-row, .clear-signature),
+button:is(.danger-button, .remove-row, .clear-signature, .duty-clear),
 .header-actions button.danger-button {
   background: var(--ui-danger);
   color: #fff;
   border-color: var(--ui-danger);
 }
-button:is(.danger-button, .remove-row, .clear-signature):not(:disabled):hover,
+button:is(.danger-button, .remove-row, .clear-signature, .duty-clear):not(:disabled):hover,
 .header-actions button.danger-button:not(:disabled):hover {
   background: #ad1428;
   border-color: #ad1428;
   color: #fff;
 }
-button:is(.danger-button, .remove-row, .clear-signature):focus-visible {
+button:is(.danger-button, .remove-row, .clear-signature, .duty-clear):focus-visible {
   outline: 2px solid var(--ui-danger);
   outline-offset: 2px;
 }

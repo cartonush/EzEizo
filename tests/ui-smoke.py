@@ -34,7 +34,7 @@ def fake_source(role, danger_fixtures=False):
         "watchTechnicians":f"(callback) => {{queueMicrotask(()=>callback({json.dumps(people)})); return ()=>{{}};}}",
         "watchAircraftCatalog":"() => () => {}",
         "watchToolCatalog":"(callback) => {queueMicrotask(()=>callback(" + json.dumps([{"toolNumber":"DEMO","toolName":"פריט דמה"}] if danger_fixtures else []) + ", 'test')); return ()=>{};}",
-        "watchDutyAssignments":"(week, callback) => {queueMicrotask(()=>callback([])); return ()=>{};}",
+        "watchDutyAssignments":"(week, callback) => {queueMicrotask(()=>callback(" + json.dumps([{"day":"0","role":"morningDriver","assignees":["synthetic-1"]}] if danger_fixtures else []) + ")); return ()=>{};}",
         "watchEditLock":"(kind,id,callback) => {queueMicrotask(()=>callback(null)); return ()=>{};}",
         "acquireEditLock":"async (kind,id,form,user,session) => { if(window.__lease && window.__lease !== session) return {held:false,ownerName:'test',ownerUid:user.uid,session:window.__lease}; window.__lease=session; return {held:true}; }",
         "releaseEditLock":"async (kind,id,session) => {if(window.__lease===session) window.__lease=null;}",
@@ -224,7 +224,7 @@ with sync_playwright() as p:
         def audit(page):
             result=page.evaluate("""() => {
               const controls=[...document.querySelectorAll('button')];
-              const danger=controls.filter(b=>b.matches('.danger-button,.remove-row,.clear-signature') || /^(מחק|העבר לארכיון|אשר ביטול שילוח|אפס סיסמה|איפוס$|נקה חתימה|הסר$)/.test(b.textContent.trim()));
+              const danger=controls.filter(b=>b.matches('.danger-button,.remove-row,.clear-signature,.duty-clear') || /^(מחק|העבר לארכיון|אשר ביטול שילוח|אפס סיסמה|איפוס$|נקה חתימה|הסר$)/.test(b.textContent.trim()));
               const safe=controls.filter(b=>/^(שחזר|ביטול$|נקה סננ|נקה סינון|אפס בחירה|שמור$)/.test(b.textContent.trim()) && !b.matches('.clear-signature'));
               const info=b=>({label:b.textContent.trim(),background:getComputedStyle(b).backgroundColor,color:getComputedStyle(b).color});
               return {danger:danger.map(info),safe:safe.map(info)};
@@ -242,6 +242,7 @@ with sync_playwright() as p:
             page.get_by_role("button",name="מחק משתמש",exact=True).first.wait_for(state="visible")
             assert page.locator("#removed-users-list button",has_text="מחק סופית").count()>0
             assert page.locator("#tool-admin-list button",has_text="מחק כלי").count()>0
+            assert page.locator(".duty-clear").count()>0
             checked=audit(page)
             page.evaluate("location.hash='aircraft'")
             page.locator("#view-aircraft [data-catalog-archive-toggle]").click()
