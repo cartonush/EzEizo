@@ -16,7 +16,8 @@ function auditRecord(collection, event) {
       collection, recordId: String(event.params.recordId),
       action: !before ? "create" : !after ? "delete" : "update",
       fields, actorId: String(event.authId || ""), actorType: String(event.authType || "unknown"),
-      at: String(event.time || new Date().toISOString())
+      at: String(event.time || new Date().toISOString()),
+      day: new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date(event.time || Date.now()))
     }
   };
 }
