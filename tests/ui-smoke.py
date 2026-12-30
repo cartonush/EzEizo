@@ -20,10 +20,14 @@ exports = re.findall(r"export (?:async )?function (\w+)\(", source)
 # Each context gets synthetic authentication and no persisted production data.
 def fake_source(role):
     user = {"uid":"test-user","name":"בדיקה אוטומטית","isFullManager":role in ("manager","systemAdmin"),"isSystemAdmin":role=="systemAdmin","role":role if role in ("manager","systemAdmin") else "technician","magatCertified":role=="magat"}
+    people = [{"uid":f"synthetic-{i}", "name":f"משתמש דמה {i}", "firstName":"משתמש","lastName":f"דמה {i}","personalNumber":str(9000000+i),"role":"technician","active":True,"magatCertified":i%3==0,"department":department,"serviceType":"קבע" if i%4==0 else "חובה","workStage":str([1,7,9,11][i%4]),"rank":"סמל","license":["אין","אוטומטי","ידני"][i%3],"attendanceStatus":["נוכח","רענון","גימלים"][i%3]} for i,department in enumerate(["דרג א","קשר","ברקת","תחקור","חלון לוגיסטי","הטסה"]*3,1)]
+    sample_catalog={"squadrons":[{"id":"דמה א"},{"id":"דמה ב"}],"shelters":[{"id":"demo-shelter","name":"דמה 1","squadronId":"דמה א"}],"aircraft":[{"tail":"007","squadronId":"דמה א"},{"tail":"008","squadronId":""},{"tail":"009","squadronId":"דמה ב","archived":True}],"updatedAt":"synthetic"}
     custom = {
         "gate":f"async () => ({json.dumps(user)})",
         "revealApp":"""() => {document.querySelector('main').hidden=false; document.querySelector('#app-skeleton')?.remove();}""",
-        "readAircraftCatalog":"async () => ({squadrons:[],shelters:[],aircraft:[],updatedAt:'test'})",
+        "readAircraftCatalog":f"async () => ({json.dumps(sample_catalog)})",
+        "watchAccounts":f"(callback) => {{queueMicrotask(()=>callback({json.dumps(people)})); return ()=>{{}};}}",
+        "watchTechnicians":f"(callback) => {{queueMicrotask(()=>callback({json.dumps(people)})); return ()=>{{}};}}",
         "watchAircraftCatalog":"() => () => {}",
         "watchToolCatalog":"(callback) => {queueMicrotask(()=>callback([], 'test')); return ()=>{};}",
         "watchDutyAssignments":"(week, callback) => {queueMicrotask(()=>callback([])); return ()=>{};}",
@@ -46,6 +50,9 @@ def case(name, fn):
         results.append((name,False))
 
 results=[]
+visual_results=[]
+visual_output=Path(os.environ["VISUAL_OUTPUT"]) if os.environ.get("VISUAL_OUTPUT") else None
+if visual_output: visual_output.mkdir(parents=True,exist_ok=True)
 with sync_playwright() as p:
     try:
         browser=p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH") or None,args=["--no-sandbox"])
@@ -135,6 +142,87 @@ with sync_playwright() as p:
             assert 'current' in result and 'old' not in result and 'duplicate' not in result,result
         finally:ctx.close()
     case("report renderer / reopened state / no duplicate intake",dates)
+    if visual_output:
+        def capture(page, label, errors):
+            page.evaluate("document.fonts.ready")
+            # Scroll containers are intentional; flag only visible controls outside
+            # the viewport without a scrollable ancestor and document overflow.
+            metrics=page.evaluate("""() => {
+              const root=document.documentElement;
+              const controls=[...document.querySelectorAll('button,input,select,a.secondary-button,a.primary-button')].filter(e=>e.getClientRects().length && getComputedStyle(e).visibility!=='hidden');
+              const outside=controls.filter(e=>{const r=e.getBoundingClientRect(); if(r.left>=-2&&r.right<=root.clientWidth+2)return false;
+                for(let p=e.parentElement;p;p=p.parentElement){if(/auto|scroll/.test(getComputedStyle(p).overflowX))return false;}return true;});
+              const styles={};
+              for(const e of controls.filter(e=>e.matches('.primary-button,.secondary-button'))){const c=getComputedStyle(e);const key=[e.matches('.primary-button')?'primary':'secondary',c.fontFamily,c.fontSize,c.fontWeight,c.borderRadius,c.color,c.backgroundColor].join(' | ');styles[key]=(styles[key]||0)+1;}
+              return {viewport:root.clientWidth,scrollWidth:root.scrollWidth,overflow:Math.max(0,root.scrollWidth-root.clientWidth),outside:outside.map(e=>({text:(e.innerText||e.getAttribute('aria-label')||e.id||e.tagName).slice(0,80),left:Math.round(e.getBoundingClientRect().left),right:Math.round(e.getBoundingClientRect().right)})),buttonStyles:styles};
+            }""")
+            page.screenshot(path=str(visual_output/f"{label}.png"),full_page=True,animations="disabled",timeout=10000)
+            visual_results.append({"screen":label,**metrics,"pageErrors":list(errors)})
+            print("VISUAL",label,"overflow",metrics["overflow"],"outside",len(metrics["outside"]),"errors",len(errors),flush=True)
+        routes=["home","attendance","duties","catalog","work-status","permit-tracking","magat-reports","management","audit","tool-admin","print-files","keys","reports","aircraft-constants","new","open","pending","history","users","systems","components","aircraft-admin","squadrons","shelters","shelter-assign","aircraft"]
+        def visual_manager(role,width,views):
+            ctx,page,errors=open_page(role,"/Metis/",width)
+            try:
+                page.locator("main").wait_for(state="visible",timeout=8000)
+                for route in views:
+                    name=f"{role}-{width}-{route}"
+                    try:
+                        page.evaluate("(route) => location.hash=route",route)
+                        view="closed" if route=="pending" else route
+                        page.locator(f"#view-{view}").wait_for(state="visible",timeout=3000)
+                        page.evaluate("window.scrollTo(0,0)")
+                        capture(page,name,errors)
+                        if route=="attendance":
+                            button=page.locator(".attendance-table th button").first
+                            if button.is_visible():
+                                button.click()
+                                capture(page,name+"-filter",errors)
+                                page.keyboard.press("Escape")
+                    except Exception as exc:
+                        visual_results.append({"screen":name,"error":str(exc)[:500]})
+                        print("VISUAL FAIL",name,str(exc)[:500],flush=True)
+                assert not errors,errors
+            finally: ctx.close()
+        case("visual admin desktop",lambda:visual_manager("systemAdmin",1440,routes))
+        case("visual admin mobile",lambda:visual_manager("systemAdmin",390,routes))
+        case("visual magat tablet",lambda:visual_manager("magat",768,routes[:7]))
+        def visual_technician(width):
+            ctx,page,errors=open_page("technician","/mechanic/",width)
+            try:
+                page.locator("main").wait_for(state="visible",timeout=8000)
+                capture(page,f"technician-{width}-home",errors)
+                page.evaluate("location.hash='catalog'")
+                page.locator("#catalog-view").wait_for(state="visible")
+                capture(page,f"technician-{width}-catalog",errors)
+                assert not errors,errors
+            finally: ctx.close()
+        case("visual technician desktop",lambda:visual_technician(1440))
+        case("visual technician mobile",lambda:visual_technician(390))
+        def visual_report():
+            ctx,page,errors=open_page("systemAdmin","/Metis/",1440)
+            try:
+                page.locator("main").wait_for(state="visible",timeout=8000)
+                page.evaluate("location.hash='magat-reports'")
+                page.locator("#daily-report-date").wait_for(state="visible")
+                awaitable="""async () => {
+                   const {updateMagatPageData}=await import('/Metis/magat-pages.js?v=1.9.68');
+                   const now=new Date().toISOString();
+                   updateMagatPageData({faults:[{id:'synthetic-report',status:'closed',createdAt:now,sheet:{serial:'TEST-01',squadron:'דמה',aircraft:'007',fault:'תיאור דמה לבדיקת הדוח בלבד'},closed:{state:{closedAt:now,removed:[{name:'פריט דמה',serial:'000'}],installed:[{name:'פריט דמה חדש',serial:'001'}],taken:[{name:'פריט בדיקה',quantity:2}]}}}]});
+                }"""
+                page.evaluate(awaitable)
+                capture(page,"report-preview-populated",errors)
+                with page.expect_popup(timeout=5000) as popup_info:
+                    page.locator("#daily-report-print").click()
+                popup=popup_info.value
+                popup.locator("article").wait_for(timeout=5000)
+                capture(popup,"report-print-preview",[])
+                popup.pdf(path=str(visual_output/"daily-report-synthetic.pdf"),format="A4",print_background=True)
+                popup.close()
+            finally: ctx.close()
+        case("visual report print and PDF",visual_report)
+        (visual_output/"visual-results.json").write_text(json.dumps(visual_results,ensure_ascii=False,indent=2),encoding="utf-8")
+        if any(item.get("error") or item.get("pageErrors") or item.get("overflow",0)>2 or item.get("outside") for item in visual_results):
+            results.append(("visual layout findings",False))
     browser.close()
 server.shutdown()
 print(f"{sum(passed for _,passed in results)}/{len(results)} passed")
