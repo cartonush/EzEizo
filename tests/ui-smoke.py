@@ -21,6 +21,9 @@ exports = re.findall(r"export (?:async )?function (\w+)\(", source)
 def fake_source(role):
     user = {"uid":"test-user","name":"בדיקה אוטומטית","isFullManager":role in ("manager","systemAdmin"),"isSystemAdmin":role=="systemAdmin","role":role if role in ("manager","systemAdmin") else "technician","magatCertified":role=="magat"}
     people = [{"uid":f"synthetic-{i}", "name":f"משתמש דמה {i}", "firstName":"משתמש","lastName":f"דמה {i}","personalNumber":str(9000000+i),"role":"technician","active":True,"magatCertified":i%3==0,"department":department,"serviceType":"קבע" if i%4==0 else "חובה","workStage":str([1,7,9,11][i%4]),"rank":"סמל","license":["אין","אוטומטי","ידני"][i%3],"attendanceStatus":["נוכח","רענון","גימלים"][i%3]} for i,department in enumerate(["דרג א","קשר","ברקת","תחקור","חלון לוגיסטי","הטסה"]*3,1)]
+    # Synthetic long names, spaces and hyphens exercise the real table layout.
+    for index, (first, last) in enumerate([("משתמש","דמה"),("אלכסנדר","משפחתדוגמהארוכה"),("משתמשבדיקהארוך","בן דוגמה"),("בדיקה","דוגמה-ארוכה-במיוחד"),("יהונתן","משתמש לדוגמה")]):
+        people[index].update(firstName=first,lastName=last,name=f"{first} {last}")
     sample_catalog={"squadrons":[{"id":"דמה א"},{"id":"דמה ב"}],"shelters":[{"id":"demo-shelter","name":"דמה 1","squadronId":"דמה א"}],"aircraft":[{"tail":"007","squadronId":"דמה א"},{"tail":"008","squadronId":""},{"tail":"009","squadronId":"דמה ב","archived":True}],"updatedAt":"synthetic"}
     custom = {
         "gate":f"async () => ({json.dumps(user)})",
@@ -173,6 +176,14 @@ with sync_playwright() as p:
                         page.evaluate("window.scrollTo(0,0)")
                         capture(page,name,errors)
                         if route=="attendance":
+                            name_metrics=page.evaluate("""() => {
+                              const cells=[...document.querySelectorAll('.attendance-table tbody tr td:nth-child(-n+2)')];
+                              const broken=cells.filter(cell=>{const range=document.createRange();range.selectNodeContents(cell);const rects=[...range.getClientRects()];const bounds=cell.getBoundingClientRect();return new Set(rects.map(r=>Math.round(r.top))).size>1 || rects.some(r=>r.left<bounds.left-1||r.right>bounds.right+1);});
+                              return {checked:cells.length,broken:broken.map(c=>c.textContent),tables:[...document.querySelectorAll('.attendance-table')].map(t=>({table:Math.round(t.getBoundingClientRect().width),container:t.parentElement.clientWidth}))};
+                            }""")
+                            print("ATTENDANCE NAMES",role,width,json.dumps(name_metrics,ensure_ascii=False),flush=True)
+                            visual_results[-1]["nameMetrics"]=name_metrics
+                            assert name_metrics["checked"]>=10 and not name_metrics["broken"],name_metrics
                             button=page.locator(".attendance-table th button").first
                             if button.is_visible():
                                 button.click()
@@ -184,6 +195,10 @@ with sync_playwright() as p:
                 assert not errors,errors
             finally: ctx.close()
         case("visual admin desktop",lambda:visual_manager("systemAdmin",1440,routes))
+        case("visual admin desktop 1280 attendance",lambda:visual_manager("systemAdmin",1280,["attendance"]))
+        case("visual admin desktop 1920 attendance",lambda:visual_manager("systemAdmin",1920,["attendance"]))
+        case("visual manager desktop",lambda:visual_manager("manager",1440,routes[:8]))
+        case("visual magat desktop",lambda:visual_manager("magat",1440,routes[:7]))
         case("visual admin mobile",lambda:visual_manager("systemAdmin",390,routes))
         case("visual magat tablet",lambda:visual_manager("magat",768,routes[:7]))
         def visual_technician(width):

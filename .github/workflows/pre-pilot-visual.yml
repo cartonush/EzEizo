@@ -36,3 +36,18 @@ jobs:
           path: visual-artifacts/
           retention-days: 7
           if-no-files-found: warn
+
+      - name: Save desktop-only screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ezeizo-desktop-screenshots
+          path: |
+            visual-artifacts/*-1440-*.png
+            visual-artifacts/*-1280-*.png
+            visual-artifacts/*-1920-*.png
+            visual-artifacts/report-*.png
+            visual-artifacts/daily-report-synthetic.pdf
+            visual-artifacts/visual-results.json
+          retention-days: 14
+          if-no-files-found: warn
