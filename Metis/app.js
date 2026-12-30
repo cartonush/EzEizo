@@ -1,27 +1,29 @@
 import "../sheet-data.js?v=1.7.6";
-import { gate, revealApp, watchRecentAuditEvents, watchIssues, refreshManagerIssues, watchKeyLoads, watchAccounts, setAttendanceStatus, createIssue, createAssignedIssues, createManualIssue, createTechnician, setTechnicianPersonalNumber, updateAccountProfile, resetUserPassword, updateOpenIssueDefinition, setTechnicianActive, deleteTechnicianPermanently, assignIssue, appendIssueManagerNote, cancelIssueDispatch } from "../firebase-sync.js?v=1.9.66";
+import { gate, revealApp, installErrorJournal, watchErrorEvents, watchRecentAuditEvents, watchIssues, refreshManagerIssues, watchKeyLoads, watchAccounts, setAttendanceStatus, createIssue, createAssignedIssues, createManualIssue, createTechnician, setTechnicianPersonalNumber, updateAccountProfile, resetUserPassword, updateOpenIssueDefinition, setTechnicianActive, deleteTechnicianPermanently, assignIssue, appendIssueManagerNote, cancelIssueDispatch } from "../firebase-sync.js?v=1.9.67";
 import { SQUADRONS, ALL_AIRCRAFT, SYSTEMS, COMPONENTS_BY_SYSTEM, WORKSHOPS, EW_SYSTEMS, validateCatalogSelection } from "./catalog.js?v=1.9.1";
 import { initCatalogAdmin } from "./catalog-admin.js?v=1.9.33";
 import { initCatalogView } from "./catalog-view.js?v=1.9.33";
 import { resolveAssignees } from "./assignee-selection.js?v=1.7.6";
 import { attachSignaturePad } from "../signature-canvas.js?v=1.9.31";
-import { createEditLock } from "../edit-lock.js?v=1.9.66";
-import { initKeyPages } from "../keys/app.js?v=1.9.66";
-import { initReports, updateReportData, initAircraftConstants, constantsForAircraft, closeConstantsEditor } from "./management-pages.js?v=1.9.66";
+import { createEditLock } from "../edit-lock.js?v=1.9.67";
+import { initKeyPages } from "../keys/app.js?v=1.9.67";
+import { initReports, updateReportData, initAircraftConstants, constantsForAircraft, closeConstantsEditor } from "./management-pages.js?v=1.9.67";
 import { FAULT_FILTERS, ORIGINS, filterIssues, componentHistory } from "./fault-taxonomy.js?v=1.8.0";
 import { renderAttendance, REGULAR_RANKS, PERMANENT_RANKS, LICENSES, DEPARTMENTS, WORK_STAGES, SERVICE_TYPES, permanentService } from "./attendance.js?v=1.9.59";
-import { initDuties, updateDutyPeople } from "./duties.js?v=1.9.66";
+import { initDuties, updateDutyPeople } from "./duties.js?v=1.9.67";
 import { issueWorkStage, renderWorkStatus } from "./work-status.js?v=1.9.47";
 import { makeSquadronEmblem } from "../squadron-emblems.js?v=1.9.19";
 import { enhanceManagerPickers, enhanceSelectPicker } from "./search-pickers.js?v=1.9.43";
-import { initToolAdmin } from "./tool-admin.js?v=1.9.66";
-import { initMagatPages, updateMagatPageData } from "./magat-pages.js?v=1.9.66";
+import { initToolAdmin } from "./tool-admin.js?v=1.9.67";
+import { initMagatPages, updateMagatPageData } from "./magat-pages.js?v=1.9.67";
 import { startHeaderDateTime } from "../header-datetime.js?v=1.9.64";
 import { initializeAircraftCatalog } from "./aircraft-catalog.js?v=1.1.0";
 import { initAircraftAdmin } from "./aircraft-admin.js?v=1.1.0";
 
 const managerUser = await gate("operations");
 const fullManager = managerUser.isFullManager;
+installErrorJournal(managerUser, "operations");
+document.querySelectorAll('[href="#audit"], [href="#error-log"]').forEach(node => { node.hidden = !managerUser.isSystemAdmin; });
 await initializeAircraftCatalog({ seedIfMissing: fullManager, managerUid: managerUser.uid, onError: (error) => {
   console.error("טעינת קטלוג הטייסות והמטוסים נכשלה", error);
   const status = document.querySelector("#aircraft-admin-status");
@@ -632,30 +634,58 @@ document.querySelectorAll("[data-history-mode]").forEach((button) => button.addE
 let keyPagesStarted = false;
 let previousManagerView = "";
 let previousIssueRoute = "";
-let unsubscribeAudit = null;
-function setAuditOpen(open) {
+let unsubscribeAudit = null, journalDate = "", journalKind = "", journalLines = [];
+const journalToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
+const journalPicker = document.querySelector("#audit-date");
+journalPicker.value = journalToday();
+journalPicker.max = journalToday();
+journalPicker.addEventListener("change", () => { unsubscribeAudit?.(); unsubscribeAudit = null; setAuditOpen(location.hash === "#audit", document.querySelector("#audit-kind").value); });
+document.querySelector("#audit-kind").addEventListener("change", () => { unsubscribeAudit?.(); unsubscribeAudit = null; setAuditOpen(location.hash === "#audit", document.querySelector("#audit-kind").value); });
+document.querySelector("#audit-export").addEventListener("click", () => {
+  if (!managerUser.isSystemAdmin || !journalLines.length) return;
+  const url = URL.createObjectURL(new Blob([journalLines.join("\n")], { type: "text/plain;charset=utf-8" }));
+  const link = document.createElement("a"); link.href = url; link.download = `${journalKind}-${journalDate}.txt`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+setInterval(() => {
+  const today = journalToday();
+  if (journalPicker.max !== today) {
+    const wasToday = journalPicker.value === journalPicker.max; journalPicker.max = today;
+    if (wasToday) { journalPicker.value = today; unsubscribeAudit?.(); unsubscribeAudit = null; setAuditOpen(location.hash === "#audit"); }
+  }
+}, 60000);
+
+function setAuditOpen(open, kind = document.querySelector("#audit-kind").value) {
   if (!open) { unsubscribeAudit?.(); unsubscribeAudit = null; return; }
-  if (unsubscribeAudit || !fullManager) return;
+  if (unsubscribeAudit || !managerUser.isSystemAdmin) return;
+  journalDate = journalPicker.value || journalToday(); journalKind = kind; journalLines = [];
   const status = document.querySelector("#audit-status");
   const rows = document.querySelector("#audit-rows");
   status.textContent = "טוען פעולות…"; delete status.dataset.state;
-  unsubscribeAudit = watchRecentAuditEvents(events => {
+  const onEvents = events => {
+    events = [...events].sort((a,b) => String(b.at).localeCompare(String(a.at)));
+    journalLines = [];
     rows.replaceChildren();
     const actions = { create: "יצירה", update: "עדכון", delete: "מחיקה" };
     for (const event of events) {
       const tr = document.createElement("tr");
-      const name = directoryAccounts.find(person => person.uid === event.actorId)?.name || event.actorId || event.actorType || "לא ידוע";
+      const uid = event.actorId || event.uid;
+      const name = directoryAccounts.find(person => person.uid === uid)?.name || uid || event.actorType || "לא ידוע";
       const date = new Date(event.at);
-      for (const value of [Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("he-IL", { timeZone: "Asia/Jerusalem" }), name, actions[event.action] || event.action, event.collection + " / " + event.recordId, (event.fields || []).join(", ")]) {
+      const values = [Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("he-IL", { timeZone: "Asia/Jerusalem" }), name, actions[event.action] || event.action || event.kind, event.screen || (event.collection + " / " + event.recordId), (event.fields || []).join(", ")];
+      journalLines.push(values.join(" | "));
+      for (const value of values) {
         const td = document.createElement("td"); td.textContent = value; tr.append(td);
       }
       rows.append(tr);
     }
-    status.textContent = events.length ? `${events.length} פעולות אחרונות` : "אין פעולות מתועדות עדיין. היומן מתחיל לאחר פרסום פונקציות השרת.";
-  }, error => { status.textContent = `טעינת היומן נכשלה: ${error.message}`; status.dataset.state = "error"; });
+    status.textContent = events.length ? `${events.length} רשומות (עד 200 בכל טעינה)` : "אין רשומות מתועדות בתאריך זה.";
+  };
+  const onError = error => { status.textContent = `טעינת היומן נכשלה: ${error.message}`; status.dataset.state = "error"; };
+  unsubscribeAudit = kind === "errors" ? watchErrorEvents(journalDate, onEvents, onError) : watchRecentAuditEvents(onEvents, onError, journalDate);
 }
 function showManagerView() {
   const requested = window.location.hash.slice(1);
+  if (["audit", "error-log"].includes(requested) && !managerUser.isSystemAdmin) { location.replace("#home"); return; }
   if (!fullManager && ["management", "print-files", "tool-admin", "technicians", "users", "systems", "components", "reports", "aircraft-constants", "audit", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft"].includes(requested)) { location.replace("#home"); return; }
   const selected = requested === "keys" || requested.startsWith("keys/") ? "keys" : requested === "closed" || requested === "in-progress" ? "open" : requested === "technicians" ? "users" : ["home", "catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "management", "print-files", "tool-admin", "reports", "aircraft-constants", "audit", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft", "new", "open", "pending", "history", "users", "systems", "components"].includes(requested) ? requested : "home";
   if (requested === "closed") document.querySelector("#fault-mode").value = "closed";
@@ -770,7 +800,7 @@ function renderAssigneeSelectors(values = selectedAssigneeUids()) {
       filter.append(check, document.createTextNode('דורש בדיקה'));
       row.append(filter);
     }
-    const eligible = () => assignableUsers.filter((person) => person.active !== false && (index !== 0 || !check.checked || person.role === "manager" || Number(person.workStage) >= 11));
+    const eligible = () => assignableUsers.filter((person) => person.active !== false && (index !== 0 || !check.checked || ["manager", "systemAdmin"].includes(person.role) || Number(person.workStage) >= 11));
     function setAssignee(person) { row.dataset.assigneeUid = person?.uid || ''; input.value = person?.name || ''; list.hidden = true; input.setAttribute('aria-expanded', 'false'); syncAssigneeNames(); }
     function showOptions(showAll = false) {
       const term = showAll ? '' : input.value.trim().toLocaleLowerCase('he');
@@ -950,7 +980,7 @@ function renderDirectoryMatches() {
   found.slice(0, 30).forEach((person) => {
     const button = document.createElement("button");
     button.type = "button"; button.className = "secondary-button";
-    button.textContent = `${person.name || "משתמש"}${person.personalNumber ? ` · ${person.personalNumber}` : ""}${person.role === "manager" ? " · מטיס" : ""}`;
+    button.textContent = `${person.name || "משתמש"}${person.personalNumber ? ` · ${person.personalNumber}` : ""}${person.role === "systemAdmin" ? " · מנהל מערכת" : person.role === "manager" ? " · מטיס" : ""}`;
     button.setAttribute("aria-label", `פתח פרטים של ${person.name || person.personalNumber || "משתמש"}`);
     button.addEventListener("click", () => selectDirectoryPerson(person.uid));
     matches.append(button);
@@ -960,7 +990,7 @@ function renderDirectoryMatches() {
 watchAccounts((accounts) => {
   directoryAccounts = accounts.sort((a, b) => (a.name || "").localeCompare(b.name || "", "he"));
   technicians = directoryAccounts.filter((person) => person.role === "technician");
-  assignableUsers = directoryAccounts.filter((person) => ["technician", "manager"].includes(person.role));
+  assignableUsers = directoryAccounts.filter((person) => ["technician", "manager", "systemAdmin"].includes(person.role));
   updateReportData({ users: technicians }); updateUserSelectors(); refreshTechnicianFilter(); renderDirectory(); renderDirectoryMatches(); renderUsers(); renderAttendance(directoryAccounts, setAttendanceStatus); updateDutyPeople(directoryAccounts); renderIssueLists();
 }, (error) => setStatus("#directory-status", `טעינת הטבלה נכשלה: ${error.message}`, true));
 function renderUsers() {
