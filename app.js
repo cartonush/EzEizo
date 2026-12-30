@@ -1,11 +1,11 @@
 import "./sheet-data.js?v=1.7.6";
-import { gate, revealApp, watchIssues, watchKeyLoads, watchComponents, watchToolCatalog, refreshTechnicianTasks, getIssue, startIssueWork, saveInitialIntake, addToolIntake, submitForReview, saveIssueWorkDraft, approveIssue, reopenIssue, updateClosedIssueReview } from "./firebase-sync.js?v=1.9.66";
+import { gate, installErrorJournal, revealApp, watchIssues, watchKeyLoads, watchComponents, watchToolCatalog, refreshTechnicianTasks, getIssue, startIssueWork, saveInitialIntake, addToolIntake, submitForReview, saveIssueWorkDraft, approveIssue, reopenIssue, updateClosedIssueReview } from "./firebase-sync.js?v=1.9.67";
 import { attachSignaturePad } from "./signature-canvas.js?v=1.9.31";
 import { validateTreatment } from "./mechanic-validation.js?v=1.9.39";
 import { attachTimeNow } from "./time-now.js?v=1.7.6";
 import { startHeaderDateTime } from "./header-datetime.js?v=1.9.64";
 import { issueTimeline } from "./lifecycle.js?v=1.9.23";
-import { createEditLock } from "./edit-lock.js?v=1.9.66";
+import { createEditLock } from "./edit-lock.js?v=1.9.67";
 import { initCatalogView } from "./Metis/catalog-view.js?v=1.9.33";
 import { DEFAULT_COMPONENTS, mergeCatalog } from "./Metis/catalog-data.js?v=1.9.33";
 import { makeSquadronEmblem } from "./squadron-emblems.js?v=1.9.19";
@@ -16,6 +16,7 @@ import { initializeAircraftCatalog } from "./Metis/aircraft-catalog.js?v=1.1.0";
 
 const managerClosedView = location.pathname.toLowerCase().endsWith("/metis/closed.html");
 const currentUser = await gate(managerClosedView ? "operations" : "technician-faults");
+installErrorJournal(currentUser, managerClosedView ? "review" : "technician");
 await initializeAircraftCatalog({ seedIfMissing: managerClosedView && currentUser.isFullManager, managerUid: currentUser.uid, onError: (error) => console.error("טעינת קטלוג הטייסות והמטוסים נכשלה", error) });
 if (!managerClosedView) watchToolCatalog((items) => updateToolCatalog(items), () => {});
 const connectedUser = document.querySelector("#connected-user");
@@ -79,7 +80,7 @@ document.querySelector(".queue-card").hidden = selectedSheet || (!managerClosedV
 const ACTIONS = sheet.actions;
 const STORAGE_KEY = `fault-sheet-v3:${currentUser.uid}:${selectedSheet ? sheet.id : "example"}`;
 const LOCAL_DRAFT_META = STORAGE_KEY + ":meta";
-let autosaveTimer = null, draftRevision = 0, persistedRevision = 0, draftConflict = false;
+let autosaveTimer = null, localSaveTimer = null, draftRevision = 0, persistedRevision = 0, draftConflict = false;
 let closingTreatment = false, draftReady = false;
 const actionList = document.querySelector("#action-list");
 const repairField = document.querySelector("#repair-description");
@@ -119,7 +120,7 @@ if (selectedSheet && !managerClosedView && remoteIssue.status === "open") {
       applyPreflightGate();
       document.dispatchEvent(new Event("ezeizo:edit-ready"));
       if (!workStarted && state.preflightSaved && state.safetyTechnicianSignature) void beginIssueWork();
-      if (draftRevision > persistedRevision) scheduleAutosave();
+      if (draftRevision > persistedRevision) { persistLocalDraft(true); scheduleAutosave(); }
       if (draftConflict) setSharedSaveStatus("נמצאה טיוטה מקומית ישנה שלא נטענה כדי לא לדרוס גרסה חדשה. הטיוטה נשמרה בנפרד במכשיר.", true);
     }).catch((error) => {
       notice.hidden = false;
@@ -181,10 +182,18 @@ if (remoteIssue?.status === "open") {
       if (meta.base === loadedDraftAt && meta.definition === (remoteIssue.definitionUpdatedAt || "") && meta.reopened === (remoteIssue.reopenedAt || "")) {
         state = loadState(); draftRevision = 1;
       } else {
-        localStorage.setItem(STORAGE_KEY + ":conflict:" + Date.now(), JSON.stringify({ meta, state: loadState() }));
+        const local = loadState(), server = { ...defaultState, ...(remoteIssue.workDraft?.state || {}) };
+        localStorage.setItem(STORAGE_KEY + ":conflict:" + Date.now(), JSON.stringify({ meta, state: local }));
+        const compatible = meta.definition === (remoteIssue.definitionUpdatedAt || "") && meta.reopened === (remoteIssue.reopenedAt || "");
+        const restore = compatible && window.confirm("נמצאו שתי גרסאות של הטיוטה. אישור: המשך מהטיוטה במכשיר. ביטול: הגרסה השמורה במערכת. הגרסה המקומית נשמרת בנפרד.");
+        state = server;
+        if (restore) {
+          // Do not restore stale signatures or workflow states. Only editable text fields and notes.
+          for (const field of ["repair", "technicianNotes"]) if (local[field] !== undefined) state[field] = local[field];
+          draftRevision = 1;
+        }
         localStorage.removeItem(LOCAL_DRAFT_META);
-        state = { ...defaultState, ...(remoteIssue.workDraft?.state || {}) };
-        draftConflict = true;
+        draftConflict = !restore;
       }
     }
   } catch { /* The server version remains authoritative if local recovery is unavailable. */ }
@@ -255,16 +264,34 @@ function persistLocalDraft(dirty) {
   }
 }
 function scheduleAutosave() {
-  clearTimeout(autosaveTimer);
+  if (autosaveTimer !== null) return;
   if (!draftReady || closingTreatment || state.closedAt || !editLock?.held || !workStarted || !state.preflightSaved || draftRevision <= persistedRevision) return;
-  autosaveTimer = setTimeout(() => { autosaveTimer = null; void saveTechnicianDraft(true); }, 800);
+  autosaveTimer = setTimeout(() => { autosaveTimer = null; void saveTechnicianDraft(true); }, 30000);
 }
 function saveState() {
   if (managerClosedView || state.closedAt || !selectedSheet) return;
   draftRevision += 1;
-  persistLocalDraft(true);
+  clearTimeout(localSaveTimer);
+  localSaveTimer = setTimeout(() => { localSaveTimer = null; persistLocalDraft(true); }, 700);
   scheduleAutosave();
 }
+function flushLocalDraft() {
+  if (localSaveTimer !== null) { clearTimeout(localSaveTimer); localSaveTimer = null; if (!state.closedAt) persistLocalDraft(draftRevision > persistedRevision); }
+}
+document.addEventListener("focusout", flushLocalDraft);
+document.addEventListener("change", flushLocalDraft);
+window.addEventListener("pagehide", flushLocalDraft);
+document.addEventListener("ezeizo:before-logout", event => {
+  flushLocalDraft();
+  if (!managerClosedView && selectedSheet && remoteIssue?.status === "open" && draftRevision > persistedRevision) {
+    event.detail.waitUntil((async () => {
+      const end = Date.now() + 10000;
+      while (savingTechnicianDraft && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 100));
+      if (draftRevision > persistedRevision) await saveTechnicianDraft(true);
+      if (draftRevision > persistedRevision) throw new Error("הטיוטה לא סונכרנה");
+    })());
+  }
+});
 
 const classificationLabels = { verified: "אומת", notVerified: "לא אומת", notFault: "לא תקלה" };
 function repairWithClassification() {
@@ -766,7 +793,7 @@ async function submitTreatment() {
     return;
   }
   const button = document.querySelector("#close-sheet");
-  button.disabled = true; closingTreatment = true; clearTimeout(autosaveTimer);
+  button.disabled = true; closingTreatment = true; clearTimeout(autosaveTimer); autosaveTimer = null; flushLocalDraft();
   const closedAt = new Date().toISOString();
   const closingState = { ...state, closedAt };
   for (const [type, fields] of Object.entries(TABLES)) closingState[type] = compactRows(state[type], fields);
@@ -781,7 +808,7 @@ async function submitTreatment() {
     editLock.dispose();
     document.querySelector("#close-title").scrollIntoView({ behavior: "smooth", block: "center" });
   } catch (error) {
-    closingTreatment = false;
+    closingTreatment = false; scheduleAutosave();
     const message = document.querySelector("#close-message");
     message.textContent = error.code === "permission-denied" ? "השרת דחה את שליחת הדף. הטיוטה נשמרה במכשיר; בדוק שהתקלה עדיין משויכת אליך ולחץ על ״בדוק שוב״ בנעילה. אם התקלה חוזרת, שלח צילום של ההודעה לבדיקה." : `השמירה נכשלה: ${error.message}. נסה שוב.`;
     message.dataset.state = "error";
@@ -796,7 +823,7 @@ async function saveTechnicianDraft(automatic = false) {
   automatic = automatic === true;
   if (savingTechnicianDraft || closingTreatment || state.closedAt) return;
   if (automatic && draftRevision <= persistedRevision) return;
-  clearTimeout(autosaveTimer);
+  clearTimeout(autosaveTimer); autosaveTimer = null; flushLocalDraft();
   if (!editLock?.held || remoteIssue?.status !== "open") { setSharedSaveStatus("הטופס אינו נעול לעריכה עבורך. בדוק שוב את הנעילה.", true); return; }
   if (!intakeSaved || !state.safetyTechnicianSignature) { setSharedSaveStatus("יש להשלים קליטה ובדיקת בטיחות המטוס לפני שמירת טיוטת העבודה.", true); return; }
   savingTechnicianDraft = true; applyPreflightGate();
