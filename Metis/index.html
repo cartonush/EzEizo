@@ -26,7 +26,7 @@
         <p class="header-subtitle">משתמש מחובר: <span id="connected-user">—</span></p>
       </div>
       <div class="header-date-time" aria-label="תאריך ושעה"><span id="header-weekday-time"></span><span aria-hidden="true">|</span><span id="header-clock-time" dir="ltr"></span><span aria-hidden="true">|</span><span id="header-gregorian-date"></span><span aria-hidden="true">|</span><span id="header-hebrew-date"></span></div>
-      <span class="version-pill">v1.9.66</span>
+      <span class="version-pill">v1.9.67</span>
       <div id="manager-controls" class="header-actions">
         <button id="manager-back" class="secondary-button" type="button" hidden>→ חזרה</button>
         <a id="key-back-link" class="secondary-button" href="#keys/open" aria-label="חזרה להטענות" hidden>→ חזרה</a>
@@ -82,10 +82,11 @@
         <a href="#new" data-fault-link="new">פתיחת תקלה</a><a href="#open" data-fault-link="open">כל התקלות</a><a href="#pending" data-fault-link="pending">לסגירה</a><a href="#history" data-fault-link="history">היסטוריה</a>
       </nav>
       <div id="view-management" data-manager-view="management" hidden>
-        <section class="card"><div class="section-heading"><div><p class="section-kicker">דף ראשי</p><h2>ניהול</h2></div></div><div class="manager-home-grid"><a href="#technicians" class="manager-home-tile"><strong>טכנאים ומשתמשים</strong><span>טבלת טכנאים, יצירה, פרטים והיסטוריה</span></a><a href="#systems" class="manager-home-tile"><strong>מערכות</strong><span>שם מערכת, קוד וכרך</span></a><a href="#components" class="manager-home-tile"><strong>מכלולים</strong><span>רשימת מכלולים ושיוך למערכת</span></a><a href="#tool-admin" class="manager-home-tile"><strong>ניהול כלים</strong><span>הוספת כלים ומחיקתם מהרשימה</span></a><a href="#aircraft-admin" class="manager-home-tile"><strong>ניהול טייסות ומטוסים</strong><span>טייסות, דת״קים, שיוכים ומספרי מטוסים</span></a><a href="#audit" class="manager-home-tile"><strong>יומן פעילות</strong><span>100 פעולות ניהול אחרונות</span></a><a href="#reports" class="manager-home-tile"><strong>הפקת דוחות</strong><span>סינון, תצוגה מקדימה והפקת PDF או CSV</span></a><a href="#print-files" class="manager-home-tile"><strong>קבצים להדפסות</strong><span>טופס תקלה וטופס כלים</span></a><a href="#aircraft-constants" class="manager-home-tile"><strong>עדכון קבועים לפי מטוס</strong><span>דף קבועים למטוסים</span></a></div></section>
+        <section class="card"><div class="section-heading"><div><p class="section-kicker">דף ראשי</p><h2>ניהול</h2></div></div><div class="manager-home-grid"><a href="#technicians" class="manager-home-tile"><strong>טכנאים ומשתמשים</strong><span>טבלת טכנאים, יצירה, פרטים והיסטוריה</span></a><a href="#systems" class="manager-home-tile"><strong>מערכות</strong><span>שם מערכת, קוד וכרך</span></a><a href="#components" class="manager-home-tile"><strong>מכלולים</strong><span>רשימת מכלולים ושיוך למערכת</span></a><a href="#tool-admin" class="manager-home-tile"><strong>ניהול כלים</strong><span>הוספת כלים ומחיקתם מהרשימה</span></a><a href="#aircraft-admin" class="manager-home-tile"><strong>ניהול טייסות ומטוסים</strong><span>טייסות, דת״קים, שיוכים ומספרי מטוסים</span></a><a href="#audit" class="manager-home-tile"><strong>יומן פעילות</strong><span>פעילות ושגיאות לפי יום</span></a><a href="#reports" class="manager-home-tile"><strong>הפקת דוחות</strong><span>סינון, תצוגה מקדימה והפקת PDF או CSV</span></a><a href="#print-files" class="manager-home-tile"><strong>קבצים להדפסות</strong><span>טופס תקלה וטופס כלים</span></a><a href="#aircraft-constants" class="manager-home-tile"><strong>עדכון קבועים לפי מטוס</strong><span>דף קבועים למטוסים</span></a></div></section>
       </div>
       <div id="view-audit" data-manager-view="audit" hidden>
-        <section class="card"><div class="section-heading"><h2>יומן פעילות</h2></div>
+        <section class="card"><div class="section-heading"><h2>יומני מערכת</h2></div>
+          <div class="daily-report-controls"><label class="input-field">יומן<select id="audit-kind"><option value="activity">פעילות</option><option value="errors">שגיאות</option></select></label><label class="input-field">תאריך<input id="audit-date" type="date"></label><button id="audit-export" class="secondary-button" type="button">ייצוא טקסט</button></div>
           <p id="audit-status" class="copy-status" role="status">טוען פעולות…</p>
           <div class="table-wrap"><table class="directory-table"><thead><tr><th>תאריך ושעה</th><th>משתמש</th><th>סוג פעולה</th><th>רשומה</th><th>שדות שהשתנו</th></tr></thead><tbody id="audit-rows"></tbody></table></div>
         </section>
@@ -382,6 +383,6 @@
       <dialog id="catalog-assignment-dialog" class="preflight-dialog catalog-assignment-dialog"><form method="dialog" id="catalog-assignment-form"><h2 id="catalog-assignment-title">שיוך לטייסת</h2><p id="catalog-assignment-description"></p><label class="input-field">טייסת<select id="catalog-assignment-squadron" required></select></label><p id="catalog-assignment-status" class="copy-status" role="status"></p><div class="dialog-actions"><button type="button" id="catalog-assignment-cancel" class="secondary-button">ביטול</button><button type="button" id="catalog-assignment-save" class="primary-button">שמור שיוך</button></div></form></dialog>
     </main>
   </div>
-  <script type="module" src="app.js?v=1.9.66"></script>
+  <script type="module" src="app.js?v=1.9.67"></script>
 </body>
 </html>
