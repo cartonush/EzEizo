@@ -1,5 +1,5 @@
-import { addToolIntake } from "../firebase-sync.js?v=1.9.66";
-import { createEditLock } from "../edit-lock.js?v=1.9.66";
+import { addToolIntake } from "../firebase-sync.js?v=1.9.67";
+import { createEditLock } from "../edit-lock.js?v=1.9.67";
 import { attachSignaturePad } from "../signature-canvas.js?v=1.9.31";
 import { attachToolPicker, catalogTool, toolNumberRecorded } from "../tool-catalog.js?v=1.9.30";
 
