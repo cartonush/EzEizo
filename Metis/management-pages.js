@@ -1,4 +1,4 @@
-import { watchAircraftConstants, saveAircraftConstants } from "../firebase-sync.js?v=1.9.66";
+import { watchAircraftConstants, saveAircraftConstants } from "../firebase-sync.js?v=1.9.67";
 import { SQUADRONS, SYSTEMS } from "./catalog.js?v=1.9.1";
 import { downloadReportPdf } from "./report-pdf.js?v=1.7.6";
 import { downloadFile } from "./report-pdf.js?v=1.7.6";
