@@ -8,7 +8,20 @@ service cloud.firestore {
         get(/databases/$(database)/documents/roles/$(request.auth.uid)).data.get('passwordResetRequired', false) == false;
     }
     function isManager() {
-      return hasRole('manager');
+      return hasRole('manager') || isSystemAdmin();
+    }
+    function isSystemAdmin() {
+      return hasRole('systemAdmin');
+    }
+    function rankFor(uid) {
+      let profile = get(/databases/$(database)/documents/roles/$(uid)).data;
+      return profile.role == 'systemAdmin' ? 4 : profile.role == 'manager' ? 3 : profile.role == 'technician' ? (profile.get('magatCertified', false) ? 2 : 1) : 0;
+    }
+    function independentFrom(uid) {
+      return uid == '' || (uid != request.auth.uid && rankFor(uid) > 0 && rankFor(request.auth.uid) >= rankFor(uid));
+    }
+    function independentReview(submitter, starter) {
+      return isSystemAdmin() || (isOperator() && (submitter != '' || starter != '') && independentFrom(submitter) && independentFrom(starter));
     }
     function isMagat() {
       return hasRole('technician')
@@ -41,13 +54,13 @@ service cloud.firestore {
     }
     function activeWorkAssignee(uid) {
       return exists(/databases/$(database)/documents/roles/$(uid)) &&
-        get(/databases/$(database)/documents/roles/$(uid)).data.role in ['technician', 'manager'] &&
+        get(/databases/$(database)/documents/roles/$(uid)).data.role in ['technician', 'manager', 'systemAdmin'] &&
         get(/databases/$(database)/documents/roles/$(uid)).data.get('active', true) == true &&
         get(/databases/$(database)/documents/roles/$(uid)).data.get('passwordResetRequired', false) == false;
     }
     function validDutyPerson(uid) {
       return uid == '' || (exists(/databases/$(database)/documents/roles/$(uid))
-        && get(/databases/$(database)/documents/roles/$(uid)).data.role in ['technician', 'manager']
+        && get(/databases/$(database)/documents/roles/$(uid)).data.role in ['technician', 'manager', 'systemAdmin']
         && get(/databases/$(database)/documents/roles/$(uid)).data.get('active', true) == true);
     }
     function validEditLease(data, id) {
@@ -109,8 +122,19 @@ service cloud.firestore {
     }
     // Written only by the authenticated Cloud Functions trigger.
     match /auditEvents/{id} {
-      allow get, list: if isManager();
+      allow get, list: if isSystemAdmin();
       allow create, update, delete: if false;
+    }
+    match /errorEvents/{id} {
+      allow get, list: if isSystemAdmin();
+      allow create: if (isOperator() || hasRole('technician'))
+        && request.resource.data.keys().hasOnly(['uid', 'day', 'at', 'screen', 'kind'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.day is string && request.resource.data.day.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.at is string && request.resource.data.at.size() <= 30
+        && request.resource.data.screen in ['operations', 'technician', 'keys', 'review']
+        && request.resource.data.kind in ['runtime', 'promise', 'connection'];
+      allow update, delete: if false;
     }
     match /loginSessions/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid && (hasRole('technician') || isManager());
@@ -144,15 +168,15 @@ service cloud.firestore {
       allow update: if isManager() && resource.data.role == 'technician'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
         && request.resource.data.active is bool;
-      allow update: if isOperator() && resource.data.role in ['technician', 'manager']
+      allow update: if isOperator() && resource.data.role in ['technician', 'manager', 'systemAdmin']
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['attendanceStatus'])
         && request.resource.data.attendanceStatus in ['נוכח', 'רענון', 'גימלים', 'בדרך', 'שמירות', 'הפניה', 'אבט״ש', 'ליווי קבלנים', 'רס״ר', 'יוצא', 'בח״א 10', 'נהג מנהלות', 'מחוץ ליחידה', 'הרצאות', 'צוות לילה'];
-      allow update: if isManager() && resource.data.role in ['technician', 'manager']
+      allow update: if isManager() && resource.data.role in ['technician', 'manager', 'systemAdmin']
         && !resource.data.keys().hasAny(['personalNumber'])
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['personalNumber'])
         && validPersonalNumber(request.resource.data.personalNumber)
         && getAfter(/databases/$(database)/documents/personalNumbers/$(request.resource.data.personalNumber)).data.uid == uid;
-      allow update: if isManager() && resource.data.role in ['technician', 'manager']
+      allow update: if isManager() && resource.data.role in ['technician', 'manager', 'systemAdmin']
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'firstName', 'lastName', 'workStage', 'magatCertified', 'department', 'serviceType', 'rank', 'license'])
         && request.resource.data.name == request.resource.data.firstName + ' ' + request.resource.data.lastName
         && request.resource.data.get('firstName', '') is string
@@ -371,6 +395,7 @@ service cloud.firestore {
         && request.resource.data.cancellationReason.size() <= 500;
       allow update: if isOperator()
         && resource.data.status == 'pendingReview'
+        && independentReview(resource.data.get('completedBy', ''), resource.data.get('startedBy', ''))
         && request.resource.data.status == 'closed'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedAt', 'reviewedBy', 'reviewerSignature', 'managerReview'])
         && request.resource.data.reviewedBy == request.auth.uid
@@ -517,6 +542,7 @@ service cloud.firestore {
         && request.resource.data.closed.state.get('repairClassification', '') in ['verified', 'notVerified', 'notFault']
         && request.resource.data.closed.keys().hasOnly(['record', 'state'])
         && request.resource.data.closed.record.id == id
+        && request.resource.data.closed.record.submittedBy == request.auth.uid
         && request.resource.data.closed.record.serial == resource.data.sheet.serial
         && (!resource.data.keys().hasAny(['acceptedTools']) || request.resource.data.closed.state.tools == resource.data.acceptedTools)
         && (resource.data.get('toolIntakes', []).size() == 0 ||
@@ -627,6 +653,7 @@ service cloud.firestore {
           && validPersonalNumber(request.resource.data.intake.takenPersonalNumber)));
       allow update: if isOperator()
         && resource.data.status == 'pendingReview'
+        && independentReview(resource.data.get('manualPaper', false) ? resource.data.get('manualUpdatedBy', resource.data.get('manualCreatedBy', '')) : resource.data.closed.record.get('submittedBy', resource.data.get('assigneeUid', '')), resource.data.get('startedBy', ''))
         && request.resource.data.status == 'closed'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewedAt', 'reviewedBy', 'reviewerSignature', 'managerReview'])
         && validManagerReview(request.resource.data.managerReview)
