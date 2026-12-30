@@ -547,7 +547,7 @@ main:has(#view-work-status:not([hidden])) { width: min(1600px, calc(100% - 48px)
 .catalog-controls .copy-status:empty { display: none; }
 .catalog-records .directory-table { min-width: 0; border-collapse: separate; border-spacing: 0 10px; table-layout: fixed; }
 .catalog-records .directory-table th { border: 0; }
-.catalog-records .directory-table th:last-child { width: min(35%, 230px); }
+.catalog-records .directory-table th:last-child { width: 230px; }
 .catalog-records .directory-table td { background: white; border-block: 1px solid #d6e2e8; overflow-wrap: anywhere; }
 .catalog-records .directory-table td:first-child { border-inline-start: 1px solid #d6e2e8; border-start-start-radius: 12px; border-end-start-radius: 12px; }
 .catalog-records .directory-table td:last-child { border-inline-end: 1px solid #d6e2e8; border-start-end-radius: 12px; border-end-end-radius: 12px; }
@@ -567,4 +567,7 @@ main:has(#view-work-status:not([hidden])) { width: min(1600px, calc(100% - 48px)
   .catalog-records .directory-table td:first-child, .catalog-records .directory-table td:last-child { border: 0; }
   .catalog-admin-page .issue-item .catalog-row-actions { grid-template-columns: minmax(0, 1fr); }
   .catalog-detail-panel { padding: 10px; }
+}
+@media (min-width: 621px) {
+  .catalog-records .directory-table .catalog-row-actions > .secondary-button { min-height: 44px; height: 44px; }
 }
