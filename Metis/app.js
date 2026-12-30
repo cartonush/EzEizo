@@ -1,21 +1,21 @@
 import "../sheet-data.js?v=1.7.6";
-import { gate, revealApp, watchIssues, refreshManagerIssues, watchKeyLoads, watchAccounts, setAttendanceStatus, createIssue, createAssignedIssues, createManualIssue, createTechnician, setTechnicianPersonalNumber, updateAccountProfile, resetUserPassword, updateOpenIssueDefinition, setTechnicianActive, deleteTechnicianPermanently, assignIssue, appendIssueManagerNote, cancelIssueDispatch } from "../firebase-sync.js?v=1.9.63";
+import { gate, revealApp, watchRecentAuditEvents, watchIssues, refreshManagerIssues, watchKeyLoads, watchAccounts, setAttendanceStatus, createIssue, createAssignedIssues, createManualIssue, createTechnician, setTechnicianPersonalNumber, updateAccountProfile, resetUserPassword, updateOpenIssueDefinition, setTechnicianActive, deleteTechnicianPermanently, assignIssue, appendIssueManagerNote, cancelIssueDispatch } from "../firebase-sync.js?v=1.9.66";
 import { SQUADRONS, ALL_AIRCRAFT, SYSTEMS, COMPONENTS_BY_SYSTEM, WORKSHOPS, EW_SYSTEMS, validateCatalogSelection } from "./catalog.js?v=1.9.1";
 import { initCatalogAdmin } from "./catalog-admin.js?v=1.9.33";
 import { initCatalogView } from "./catalog-view.js?v=1.9.33";
 import { resolveAssignees } from "./assignee-selection.js?v=1.7.6";
 import { attachSignaturePad } from "../signature-canvas.js?v=1.9.31";
-import { createEditLock } from "../edit-lock.js?v=1.9.23";
-import { initKeyPages } from "../keys/app.js?v=1.9.50";
-import { initReports, updateReportData, initAircraftConstants, constantsForAircraft, closeConstantsEditor } from "./management-pages.js?v=1.9.44";
+import { createEditLock } from "../edit-lock.js?v=1.9.66";
+import { initKeyPages } from "../keys/app.js?v=1.9.66";
+import { initReports, updateReportData, initAircraftConstants, constantsForAircraft, closeConstantsEditor } from "./management-pages.js?v=1.9.66";
 import { FAULT_FILTERS, ORIGINS, filterIssues, componentHistory } from "./fault-taxonomy.js?v=1.8.0";
 import { renderAttendance, REGULAR_RANKS, PERMANENT_RANKS, LICENSES, DEPARTMENTS, WORK_STAGES, SERVICE_TYPES, permanentService } from "./attendance.js?v=1.9.59";
-import { initDuties, updateDutyPeople } from "./duties.js?v=1.9.48";
+import { initDuties, updateDutyPeople } from "./duties.js?v=1.9.66";
 import { issueWorkStage, renderWorkStatus } from "./work-status.js?v=1.9.47";
 import { makeSquadronEmblem } from "../squadron-emblems.js?v=1.9.19";
 import { enhanceManagerPickers, enhanceSelectPicker } from "./search-pickers.js?v=1.9.43";
-import { initToolAdmin } from "./tool-admin.js?v=1.9.33";
-import { initMagatPages, updateMagatPageData } from "./magat-pages.js?v=1.9.63";
+import { initToolAdmin } from "./tool-admin.js?v=1.9.66";
+import { initMagatPages, updateMagatPageData } from "./magat-pages.js?v=1.9.66";
 import { startHeaderDateTime } from "../header-datetime.js?v=1.9.64";
 import { initializeAircraftCatalog } from "./aircraft-catalog.js?v=1.1.0";
 import { initAircraftAdmin } from "./aircraft-admin.js?v=1.1.0";
@@ -56,8 +56,8 @@ let cloudKeyLoads = [];
 let technicians = [];
 let assignableUsers = [];
 let directoryAccounts = [];
-const DRAFT_KEY = "ezeizo-metis-draft-v1";
-const PICKER_KEY = "ezeizo-metis-picker-v1";
+const DRAFT_KEY = `ezeizo-metis-draft-v2:${managerUser.uid}`;
+const PICKER_KEY = `ezeizo-metis-picker-v2:${managerUser.uid}`;
 let draft = loadDraft();
 let selections = loadSelections();
 const draftStatus = document.querySelector("#draft-status");
@@ -80,9 +80,15 @@ function loadDraft() {
 }
 
 function saveDraft() {
-  localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-  localStorage.setItem(PICKER_KEY, JSON.stringify(selections));
-  draftStatus.textContent = "הטיוטה נשמרה במכשיר הזה";
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    localStorage.setItem(PICKER_KEY, JSON.stringify(selections));
+    draftStatus.textContent = "הטיוטה נשמרה במכשיר הזה";
+    delete draftStatus.dataset.state;
+  } catch {
+    draftStatus.textContent = "שמירת הטיוטה במכשיר נכשלה. אל תסגור את הדף לפני השליחה.";
+    draftStatus.dataset.state = "error";
+  }
 }
 
 function loadSelections() {
@@ -626,16 +632,39 @@ document.querySelectorAll("[data-history-mode]").forEach((button) => button.addE
 let keyPagesStarted = false;
 let previousManagerView = "";
 let previousIssueRoute = "";
+let unsubscribeAudit = null;
+function setAuditOpen(open) {
+  if (!open) { unsubscribeAudit?.(); unsubscribeAudit = null; return; }
+  if (unsubscribeAudit || !fullManager) return;
+  const status = document.querySelector("#audit-status");
+  const rows = document.querySelector("#audit-rows");
+  status.textContent = "טוען פעולות…"; delete status.dataset.state;
+  unsubscribeAudit = watchRecentAuditEvents(events => {
+    rows.replaceChildren();
+    const actions = { create: "יצירה", update: "עדכון", delete: "מחיקה" };
+    for (const event of events) {
+      const tr = document.createElement("tr");
+      const name = directoryAccounts.find(person => person.uid === event.actorId)?.name || event.actorId || event.actorType || "לא ידוע";
+      const date = new Date(event.at);
+      for (const value of [Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("he-IL", { timeZone: "Asia/Jerusalem" }), name, actions[event.action] || event.action, event.collection + " / " + event.recordId, (event.fields || []).join(", ")]) {
+        const td = document.createElement("td"); td.textContent = value; tr.append(td);
+      }
+      rows.append(tr);
+    }
+    status.textContent = events.length ? `${events.length} פעולות אחרונות` : "אין פעולות מתועדות עדיין. היומן מתחיל לאחר פרסום פונקציות השרת.";
+  }, error => { status.textContent = `טעינת היומן נכשלה: ${error.message}`; status.dataset.state = "error"; });
+}
 function showManagerView() {
   const requested = window.location.hash.slice(1);
-  if (!fullManager && ["management", "print-files", "tool-admin", "technicians", "users", "systems", "components", "reports", "aircraft-constants", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft"].includes(requested)) { location.replace("#home"); return; }
-  const selected = requested === "keys" || requested.startsWith("keys/") ? "keys" : requested === "closed" || requested === "in-progress" ? "open" : requested === "technicians" ? "users" : ["home", "catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "management", "print-files", "tool-admin", "reports", "aircraft-constants", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft", "new", "open", "pending", "history", "users", "systems", "components"].includes(requested) ? requested : "home";
+  if (!fullManager && ["management", "print-files", "tool-admin", "technicians", "users", "systems", "components", "reports", "aircraft-constants", "audit", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft"].includes(requested)) { location.replace("#home"); return; }
+  const selected = requested === "keys" || requested.startsWith("keys/") ? "keys" : requested === "closed" || requested === "in-progress" ? "open" : requested === "technicians" ? "users" : ["home", "catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "management", "print-files", "tool-admin", "reports", "aircraft-constants", "audit", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft", "new", "open", "pending", "history", "users", "systems", "components"].includes(requested) ? requested : "home";
   if (requested === "closed") document.querySelector("#fault-mode").value = "closed";
   if (selected === "open" && requested !== "closed" && (previousIssueRoute !== requested || previousManagerView !== "open")) document.querySelector("#fault-mode").value = "open-all";
   if (selected === "open") previousIssueRoute = requested;
   previousManagerView = selected;
+  setAuditOpen(selected === "audit");
   document.querySelector("#closed-review-filters").hidden = !["closed"].includes(document.querySelector("#fault-mode").value);
-  document.querySelector("#manager-back").hidden = !["catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "users", "systems", "components", "reports", "aircraft-constants", "print-files", "tool-admin", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft"].includes(selected);
+  document.querySelector("#manager-back").hidden = !["catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "users", "systems", "components", "reports", "aircraft-constants", "print-files", "tool-admin", "audit", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft"].includes(selected);
   document.querySelectorAll("[data-open-stage]").forEach((link) => { if (link.dataset.openStage === (requested === "in-progress" ? "progress" : "start")) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current"); });
   document.querySelector("#issued-title").textContent = requested === "in-progress" ? "תקלות בתהליך" : "כל התקלות";
   document.querySelector("#reset-draft").hidden = requested !== "new" && requested !== "keys/create";
@@ -644,7 +673,7 @@ function showManagerView() {
   document.querySelector("#fault-nav").hidden = !["new", "open", "pending", "history"].includes(selected);
   document.querySelectorAll("[data-manager-view]").forEach((view) => { view.hidden = view.dataset.managerView !== (selected === "pending" ? "closed" : selected); });
   document.querySelectorAll("[data-view-link]").forEach((link) => {
-    const nav = ["new", "open", "pending", "history"].includes(selected) ? "faults" : ["users", "systems", "components", "reports", "aircraft-constants", "print-files", "tool-admin", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft"].includes(selected) ? "management" : selected;
+    const nav = ["new", "open", "pending", "history"].includes(selected) ? "faults" : ["users", "systems", "components", "reports", "aircraft-constants", "print-files", "tool-admin", "audit", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft"].includes(selected) ? "management" : selected;
     if (link.dataset.viewLink === nav) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
