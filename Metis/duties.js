@@ -1,4 +1,4 @@
-import { watchDutyAssignments, saveDutyAssignment } from "../firebase-sync.js?v=1.9.48";
+import { watchDutyAssignments, saveDutyAssignment } from "../firebase-sync.js?v=1.9.66";
 
 export const DUTY_DAYS = ["יום ראשון", "יום שני", "יום שלישי", "יום רביעי", "יום חמישי", "יום שישי"];
 export const DUTY_ROLES = [
@@ -54,7 +54,8 @@ function personPicker(day, role, slot, selected, otherUid) {
     if (!matches.length) results.textContent = "אין תוצאות מתאימות";
   };
   async function save(uid) {
-    const current = assignments.get(key(day, role))?.assignees || [];
+    const record = assignments.get(key(day, role));
+    const current = record?.assignees || [];
     const next = role === "garageTeam" ? [current[0] || "", current[1] || ""] : [""];
     next[slot] = uid;
     if (new Set(next.filter(Boolean)).size !== next.filter(Boolean).length) { showStatus("יש לבחור שני אנשים שונים לצוות מוסך.", true); return; }
@@ -62,7 +63,7 @@ function personPicker(day, role, slot, selected, otherUid) {
     summary.textContent = uid ? nameOf(uid) : slot ? "בחר אדם שני" : "בחר טכנאי";
     picker.classList.toggle("duty-assigned", Boolean(uid)); picker.classList.toggle("duty-unassigned", !uid);
     picker.classList.add("duty-saving");
-    try { await saveDutyAssignment(isoDate(week), String(day), role, next); showStatus("השיבוץ נשמר."); }
+    try { await saveDutyAssignment(isoDate(week), String(day), role, next, record?.updatedAt || ""); showStatus("השיבוץ נשמר."); }
     catch (error) { showStatus(`שמירת השיבוץ נכשלה: ${error.message}`, true); render(); }
     finally { picker.classList.remove("duty-saving"); }
   }
