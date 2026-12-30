@@ -3,7 +3,7 @@ let issues = [];
 let keyLoads = [];
 const dateKey = (value) => {
   if (!value) return "";
-  const date = new Date(value);
+  const date = new Date(typeof value?.toDate === "function" ? value.toDate() : value);
   if (Number.isNaN(date.getTime())) return "";
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date).map(({type, value}) => [type, value]));
   return `${parts.year}-${parts.month}-${parts.day}`;
@@ -57,10 +57,20 @@ function renderPermitTracking() {
   table.append(head, body); root.append(table);
 }
 
-function issuesForDate(date) {
-  return issues.filter((issue) => issue.status !== "cancelled" && [issue.createdAt, issue.closedAt, issue.closed?.state?.closedAt, issue.closed?.record?.closedAt, issue.status === "closed" ? issue.reviewedAt : null, ...(issue.reopenEvents || []).flatMap(event => [event.priorClosedAt, event.priorReviewedAt])].some(value => dateKey(value) === date))
-    .sort((a, b) => String(a.sheet?.squadron || "").localeCompare(String(b.sheet?.squadron || "")) || String(a.sheet?.aircraft || "").localeCompare(String(b.sheet?.aircraft || "")) || String(a.sheet?.serial || "").localeCompare(String(b.sheet?.serial || "")));
+export function selectDailyIssues(records, date) {
+  const seen = new Set();
+  return (Array.isArray(records) ? records : []).filter(issue => {
+    if (!issue || typeof issue !== "object" || issue.status === "cancelled") return false;
+    const events = Array.isArray(issue.reopenEvents) ? issue.reopenEvents.filter(Boolean) : [];
+    const eligible = [issue.createdAt, issue.closedAt, issue.closed?.state?.closedAt, issue.closed?.record?.closedAt, issue.status === "closed" ? issue.reviewedAt : null, ...events.flatMap(event => [event.priorClosedAt, event.priorReviewedAt])].some(value => dateKey(value) === date);
+    if (!eligible) return false;
+    const id = issue.id || issue.sheet?.id;
+    if (id && seen.has(id)) return false;
+    if (id) seen.add(id);
+    return true;
+  }).sort((a, b) => String(a.sheet?.squadron || "").localeCompare(String(b.sheet?.squadron || "")) || String(a.sheet?.aircraft || "").localeCompare(String(b.sheet?.aircraft || "")) || String(a.sheet?.serial || "").localeCompare(String(b.sheet?.serial || "")));
 }
+function issuesForDate(date) { return selectDailyIssues(issues, date); }
 
 function materialLines(rows = [], label) {
   const valid = (Array.isArray(rows) ? rows : []).filter((row) => row && Object.values(row).some((value) => String(value ?? "").trim()));
