@@ -107,6 +107,11 @@ service cloud.firestore {
         && data.expiresAt <= request.time + duration.value(6, 'm')
         && data.updatedAt is timestamp;
     }
+    // Written only by the authenticated Cloud Functions trigger.
+    match /auditEvents/{id} {
+      allow get, list: if isManager();
+      allow create, update, delete: if false;
+    }
     match /loginSessions/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid && (hasRole('technician') || isManager());
       allow list: if false;
@@ -348,7 +353,7 @@ service cloud.firestore {
         && !request.resource.data.toolIntakes[request.resource.data.toolIntakes.size() - 1].tools.hasAny(resource.data.get('acceptedTools', resource.data.intake.tools))
         && request.resource.data.acceptedTools.hasAll(resource.data.get('acceptedTools', resource.data.intake.tools))
         && request.resource.data.acceptedTools.hasAll(request.resource.data.toolIntakes[request.resource.data.toolIntakes.size() - 1].tools);
-      allow update: if hasRole('technician')
+      allow update: if (hasRole('technician') || isManager())
         && resource.data.status == 'open'
         && request.auth.uid in resource.data.teamUids
         && ownsEditLock('key_' + id)
@@ -403,7 +408,7 @@ service cloud.firestore {
 
     match /keyHistory/{id} {
       allow get, list: if isOperator();
-      allow create, update: if hasRole('technician')
+      allow create, update: if (hasRole('technician') || isManager())
         && request.resource.data.keys().hasOnly(['squadron', 'aircraft', 'date', 'period', 'completedAt', 'loadId'])
         && (!exists(/databases/$(database)/documents/keyHistory/$(id)) || request.resource.data.completedAt > resource.data.completedAt)
         && id == request.resource.data.squadron + '_' + request.resource.data.aircraft
