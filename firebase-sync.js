@@ -118,7 +118,7 @@ export async function acquireEditLock(kind, serialOrId, formId, user, session, m
     if (!manager && (kind === "key" ? !form.data().teamUids.includes(user.uid) : !(form.data().teamUids || [form.data().assigneeUid]).includes(user.uid) || form.data().sheet.serial !== serialOrId)) throw new Error("אינך משויך לטופס הזה.");
     if (manager && kind !== "issue") throw new Error("עריכת מטיס נתמכת כרגע רק בתקלה.");
     const lock = current.data(), now = Date.now();
-    if (lock && lock.expiresAt.toMillis() > now && lock.session !== session) return { held: false, ownerName: lock.ownerName, ownerUid: lock.ownerUid, session: lock.session, expiresAt: lock.expiresAt.toMillis() };
+    if (lock && lock.expiresAt.toMillis() > now && (lock.session !== session || lock.ownerUid !== user.uid || lock.formId !== formId)) return { held: false, ownerName: lock.ownerName, ownerUid: lock.ownerUid, session: lock.session, expiresAt: lock.expiresAt.toMillis() };
     transaction.set(ref, { kind, formId, serial: serialOrId, ownerUid: user.uid, ownerName: user.name || user.email || "טכנאי", session, expiresAt: Timestamp.fromMillis(now + leaseMillis) });
     return { held: true };
   });
@@ -132,12 +132,12 @@ export async function releaseEditLock(kind, serialOrId, session) {
   });
 }
 
-export async function releaseMyEditLock(kind, serialOrId, formId, uid) {
+export async function releaseMyEditLock(kind, serialOrId, formId, uid, expectedSession) {
   const ref = editLockRef(kind, serialOrId);
   await runTransaction(db, async (transaction) => {
     const current = await transaction.get(ref);
     if (!current.exists()) return;
-    if (current.data().ownerUid !== uid || current.data().formId !== formId) throw new Error("הנעילה כבר שייכת לעורך אחר.");
+    if (current.data().ownerUid !== uid || current.data().formId !== formId || (expectedSession && current.data().session !== expectedSession)) throw new Error("הנעילה כבר שייכת לעורך אחר.");
     transaction.delete(ref);
   });
 }
@@ -147,9 +147,9 @@ export async function refreshManagerIssues() {
   return snapshot.docs.map((entry) => ({ id: entry.id, ...entry.data(), sheet: restoredSheet(entry.data().sheet) }));
 }
 
-async function requireEditLock(transaction, kind, serialOrId, session, uid) {
+async function requireEditLock(transaction, kind, serialOrId, session, uid, formId = serialOrId) {
   const current = await transaction.get(editLockRef(kind, serialOrId));
-  if (!current.exists() || current.data().session !== session || current.data().ownerUid !== uid || current.data().expiresAt.toMillis() <= Date.now()) throw new Error("נעילת העריכה אבדה. פתח את הטופס מחדש ונסה שוב.");
+  if (!current.exists() || current.data().session !== session || current.data().ownerUid !== uid || current.data().formId !== formId || current.data().expiresAt.toMillis() <= Date.now()) throw new Error("נעילת העריכה אבדה. פתח את הטופס מחדש ונסה שוב.");
 }
 
 // Firestore cannot store an array inside another array. Keep the UI's [label, value]
@@ -544,7 +544,8 @@ export async function saveAircraftConstants(squadron, aircraft, constants, manag
 }
 
 export async function getIssue(id) {
-  const snapshot = await getDoc(doc(db, "issues", id));
+  if (!id) return null;
+  const snapshot = await getDocFromServer(doc(db, "issues", id));
   return snapshot.exists() ? { id: snapshot.id, ...snapshot.data(), sheet: restoredSheet(snapshot.data().sheet) } : null;
 }
 
@@ -957,7 +958,7 @@ export async function updateOpenIssueDefinition(id, sheet, team, session) {
     if (!current.exists() || current.data().status !== "open") throw new Error("התקלה כבר אינה פתוחה לעריכה.");
     const issue = current.data();
     const lock = await transaction.get(editLockRef("issue", issue.sheet.serial));
-    if (!lock.exists() || lock.data().ownerUid !== auth.currentUser?.uid || lock.data().session !== session || lock.data().expiresAt.toMillis() <= Date.now()) throw new Error("נעילת המטיס אבדה. פתח את העריכה מחדש.");
+    if (!lock.exists() || lock.data().ownerUid !== auth.currentUser?.uid || lock.data().session !== session || lock.data().formId !== id || lock.data().expiresAt.toMillis() <= Date.now()) throw new Error("נעילת המטיס אבדה. פתח את העריכה מחדש.");
     transaction.update(ref, {
       sheet: storedSheet({ ...restoredSheet(issue.sheet), ...sheet, id, serial: issue.sheet.serial, technicians: team.map((person) => person.name).join(" · ") }),
       assigneeUid: team[0].uid, assigneeName: team[0].name,
@@ -1015,7 +1016,7 @@ export async function cancelKeyDispatch(id, managerUid, reason) {
 export async function submitForReview(id, record, state, session) {
   const issueRef = doc(db, "issues", id);
   await runTransaction(db, async (transaction) => {
-    await requireEditLock(transaction, "issue", record.serial, session, auth.currentUser?.uid);
+    await requireEditLock(transaction, "issue", record.serial, session, auth.currentUser?.uid, id);
     const current = await transaction.get(issueRef);
     if (!current.exists() || current.data().status !== "open") throw new Error("התקלה כבר נשלחה לבדיקה או אינה קיימת. רענן את הדף.");
     if (current.data().sheet.serial !== record.serial) throw new Error("מספר התקלה אינו תואם.");
@@ -1031,7 +1032,7 @@ export async function startIssueWork(id, uid, signature, session) {
   return runTransaction(db, async (transaction) => {
     const issue = await transaction.get(ref);
     if (!issue.exists() || issue.data().status !== "open" || !(issue.data().teamUids || [issue.data().assigneeUid]).includes(uid)) throw new Error("התקלה אינה זמינה לצוות.");
-    await requireEditLock(transaction, "issue", issue.data().sheet.serial, session, uid);
+    await requireEditLock(transaction, "issue", issue.data().sheet.serial, session, uid, id);
     if (issue.data().startedAt) return issue.data().startedAt;
     if (!issue.data().intake && issue.data().createdAt >= "2026-11-26T21:33:53.000Z") throw new Error("יש לשמור את קליטת הכלים והקשיחים לפני חתימת בטיחות המטוס.");
     const startedAt = new Date().toISOString();
@@ -1046,7 +1047,7 @@ export async function saveInitialIntake(id, uid, intake, session) {
     const snap = await transaction.get(ref);
     if (!snap.exists() || snap.data().status !== "open" || snap.data().startedAt || snap.data().intake) throw new Error("שלב הקליטה כבר נשמר או שהתקלה אינה פתוחה.");
     if (!(snap.data().teamUids || [snap.data().assigneeUid]).includes(uid)) throw new Error("אינך משויך לצוות התקלה.");
-    await requireEditLock(transaction, "issue", snap.data().sheet.serial, session, uid);
+    await requireEditLock(transaction, "issue", snap.data().sheet.serial, session, uid, id);
     if (!["yes", "no"].includes(intake.choice)) throw new Error("יש לבחור אם נלקחו כלים או קשיחים.");
     const tools = intake.tools || [], taken = intake.taken || [];
     if (intake.choice === "no" && (tools.length || taken.length)) throw new Error("סומנה קליטה ללא ציוד אך קיימים פריטים.");
@@ -1069,7 +1070,7 @@ export async function addToolIntake(id, uid, batch, session) {
     const snap = await transaction.get(ref);
     if (!snap.exists() || snap.data().status !== "open" || !snap.data().startedAt || !snap.data().intake) throw new Error("אפשר להוסיף כלים רק לתקלה במהלך עבודה.");
     if (!(snap.data().teamUids || [snap.data().assigneeUid]).includes(uid)) throw new Error("אינך משויך לצוות התקלה.");
-    await requireEditLock(transaction, "issue", snap.data().sheet.serial, session, uid);
+    await requireEditLock(transaction, "issue", snap.data().sheet.serial, session, uid, id);
     const tools = batch.tools || [];
     if (!tools.length || tools.some((row) => !row.toolName?.trim() || !row.toolNumber?.trim())) throw new Error("יש למלא שם ומספר לכל כלי חדש.");
     if (!batch.technicianSignature?.startsWith("data:image/png;base64,") || !batch.inspectorSignature?.startsWith("data:image/png;base64,") || !/^[1-9][0-9]{6}$/.test(batch.inspectorNumber || "")) throw new Error("יש להשלים ביקורת כניסה חדשה ומספר אישי תקין בן שבע ספרות שאינו מתחיל ב־0.");
@@ -1089,7 +1090,7 @@ export async function saveIssueWorkDraft(id, uid, state, session, savedAt = new 
     const current = await transaction.get(ref);
     if (!current.exists() || current.data().status !== "open") throw new Error("התקלה אינה פתוחה עוד.");
     if (!(current.data().teamUids || [current.data().assigneeUid]).includes(uid)) throw new Error("אינך משויך לצוות התקלה.");
-    await requireEditLock(transaction, "issue", current.data().sheet.serial, session, uid);
+    await requireEditLock(transaction, "issue", current.data().sheet.serial, session, uid, id);
     if (expectedDraftAt !== undefined && (current.data().workDraft?.savedAt || "") !== expectedDraftAt) throw new Error("הטיוטה עודכנה בחלון אחר. יש לפתוח מחדש לפני שמירה.");
     if (state.preflightSaved && !current.data().startedAt) throw new Error("יש לחתום על מטוס בטוח לאחזקה לפני שמירת העבודה.");
     transaction.update(ref, { workDraft: { state, savedAt, savedBy: uid } });

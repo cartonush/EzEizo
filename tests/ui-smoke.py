@@ -5,7 +5,7 @@ Run: python tests/ui-smoke.py (requires Playwright and Chromium).
 from pathlib import Path
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
-import re, json
+import re, json, os, sys
 from playwright.sync_api import sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,7 +19,7 @@ source = (ROOT/"firebase-sync.js").read_text()
 exports = re.findall(r"export (?:async )?function (\w+)\(", source)
 # Each context gets synthetic authentication and no persisted production data.
 def fake_source(role):
-    user = {"uid":"test-user","name":"בדיקה אוטומטית","isFullManager":role=="manager","role":"manager" if role=="manager" else "technician","magatCertified":role=="magat"}
+    user = {"uid":"test-user","name":"בדיקה אוטומטית","isFullManager":role in ("manager","systemAdmin"),"isSystemAdmin":role=="systemAdmin","role":role if role in ("manager","systemAdmin") else "technician","magatCertified":role=="magat"}
     custom = {
         "gate":f"async () => ({json.dumps(user)})",
         "revealApp":"""() => {document.querySelector('main').hidden=false; document.querySelector('#app-skeleton')?.remove();}""",
@@ -31,6 +31,8 @@ def fake_source(role):
         "acquireEditLock":"async (kind,id,form,user,session) => { if(window.__lease && window.__lease !== session) return {held:false,ownerName:'test',ownerUid:user.uid,session:window.__lease}; window.__lease=session; return {held:true}; }",
         "releaseEditLock":"async (kind,id,session) => {if(window.__lease===session) window.__lease=null;}",
         "releaseMyEditLock":"async () => {window.__lease=null;}",
+        "watchRecentAuditEvents":"(callback) => {queueMicrotask(()=>callback([])); return ()=>{};}",
+        "watchErrorEvents":"(day, callback) => {queueMicrotask(()=>callback([])); return ()=>{};}",
     }
     return "\n".join(f"export const {name} = {custom.get(name, '(callback) => { if(typeof callback===\'function\') queueMicrotask(()=>callback([])); return ()=>{}; }' if name.startswith('watch') else 'async () => []')};" for name in exports)
 
@@ -45,7 +47,12 @@ def case(name, fn):
 
 results=[]
 with sync_playwright() as p:
-    browser=p.chromium.launch(executable_path="/usr/bin/chromium",args=["--no-sandbox"])
+    try:
+        browser=p.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH") or None,args=["--no-sandbox"])
+    except Exception as exc:
+        print(f"BLOCKED: Chromium could not launch. Install Playwright Chromium or set CHROMIUM_PATH. {exc}",file=sys.stderr)
+        server.shutdown()
+        raise SystemExit(2)
     def open_page(role,path,width=1440):
         context=browser.new_context(viewport={"width":width,"height":900},service_workers="block")
         fake=fake_source(role)
@@ -80,8 +87,14 @@ with sync_playwright() as p:
                 page.evaluate("location.hash='management'")
                 page.wait_for_timeout(350)
                 assert page.locator('a[href="#aircraft-admin"]').is_visible()
+            page.evaluate("location.hash='audit'")
+            if role=="systemAdmin":
+                page.locator("#audit-date").wait_for(state="visible",timeout=3000)
+            else:
+                page.wait_for_function("location.hash==='#home'")
             assert not errors,errors
         finally: ctx.close()
+    case("system admin / journal access",lambda:manager("systemAdmin",1440))
     case("manager / attendance / daily report / management (desktop)",lambda:manager("manager",1440))
     case("magat / attendance / daily report / management denied (mobile)",lambda:manager("magat",390))
     def technician():
@@ -99,7 +112,7 @@ with sync_playwright() as p:
         ctx,page,errors=open_page("technician","/mechanic/")
         try:
             result=page.evaluate("""async () => {
-              const {createEditLock}=await import('/edit-lock.js?v=1.9.66');
+              const {createEditLock}=await import('/edit-lock.js?v=1.9.68');
               const args={kind:'issue',serialOrId:'test',formId:'test',user:{uid:'same',name:'test'},onChange:()=>{}};
               const first=createEditLock(args), second=createEditLock(args);
               await first.acquire(); await second.acquire();
@@ -116,7 +129,7 @@ with sync_playwright() as p:
         ctx,page,errors=open_page("manager","/Metis/")
         try:
             result=page.evaluate("""async () => {
-              const {dailyReportEntry}=await import('/Metis/magat-pages.js?v=1.9.66');
+              const {dailyReportEntry}=await import('/Metis/magat-pages.js?v=1.9.68');
               return dailyReportEntry({status:'open',createdAt:'2026-12-30T10:00:00Z',sheet:{serial:'synthetic'},closed:{state:{taken:[{name:'old'}]}},workDraft:{state:{taken:[{name:'current'}]}},intake:{taken:[{name:'duplicate'}]}}).lines.join(' ');
             }""")
             assert 'current' in result and 'old' not in result and 'duplicate' not in result,result

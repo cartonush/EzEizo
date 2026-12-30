@@ -13,6 +13,7 @@ const node = (tag, text, className) => { const item = document.createElement(tag
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
 
 function permitsFrom(review = {}) {
+  if (!review || typeof review !== "object") return [];
   const rows = [];
   if (review.inspectionPermitUntil) rows.push(["היתר בדיקה", review.inspectionPermitUntil]);
   if (review.flightPermitUntil) rows.push(["היתר טיסה", review.flightPermitUntil]);
@@ -27,15 +28,15 @@ function renderPermitTracking() {
   root.replaceChildren();
   const rows = [];
   for (const issue of issues) {
-    if (!["open", "pendingReview", "closed"].includes(issue.status)) continue;
+    if (!issue || !["open", "pendingReview", "closed"].includes(issue.status)) continue;
     for (const [permit, value] of permitsFrom(issue.managerReview)) {
       rows.push({ squadron: issue.sheet?.squadron, aircraft: issue.sheet?.aircraft, serial: issue.sheet?.serial, fault: issue.sheet?.fault, permit, value, date: issue.reviewedAt || issue.reviewUpdatedAt || issue.createdAt, status: issue.status, kind: "תקלה" });
     }
   }
   for (const load of keyLoads) {
-    if (!["pendingReview", "closed"].includes(load.status)) continue;
+    if (!load || !["pendingReview", "closed"].includes(load.status)) continue;
     const permits = permitsFrom(load.managerReview);
-    const aircraft = load.aircraftIds?.length ? load.aircraftIds : (load.rows || []).map((row) => row.aircraft || row.aircraftId).filter(Boolean);
+    const aircraft = [...new Set((Array.isArray(load.aircraftIds) && load.aircraftIds.length ? load.aircraftIds : (Array.isArray(load.rows) ? load.rows : []).map(row => row?.aircraft || row?.aircraftId)).filter(Boolean).map(String))];
     for (const [permit, value] of permits) for (const plane of aircraft) {
       rows.push({ squadron: load.squadron, aircraft: plane, serial: load.serial, fault: "הטענת מפתחות", permit, value, date: load.reviewedAt || load.reviewUpdatedAt || load.completedAt || load.date, status: load.status, kind: "מפתחות" });
     }
@@ -73,23 +74,25 @@ export function selectDailyIssues(records, date) {
 function issuesForDate(date) { return selectDailyIssues(issues, date); }
 
 function materialLines(rows = [], label) {
-  const valid = (Array.isArray(rows) ? rows : []).filter((row) => row && Object.values(row).some((value) => String(value ?? "").trim()));
-  if (!valid.length) return `${label}: לא תועדו`;
-  return `${label}: ${valid.map((row) => {
+  const invalid = rows != null && (!Array.isArray(rows) || rows.some(row => row != null && (typeof row !== "object" || Array.isArray(row))));
+  const valid = (Array.isArray(rows) ? rows : []).filter(row => row && typeof row === "object" && !Array.isArray(row) && Object.values(row).some(value => String(value ?? "").trim()));
+  if (!valid.length) return `${label}: ${invalid ? "נתונים בפורמט לא תקין — נדרשת בדיקה" : "לא תועדו"}`;
+  const result = `${label}: ${valid.map((row) => {
     const name = row.name || row.description || row.component || "פריט";
     const serial = row.serial ? ` · מס׳ ${row.serial}` : "";
     const quantity = row.quantityOut || row.quantity || row.quantityIn;
     return `${name}${serial}${quantity ? ` · כמות ${quantity}` : ""}`;
   }).join("; ")}`;
+  return invalid ? result + " · נמצאו גם נתונים בפורמט לא תקין" : result;
 }
 
 export function dailyReportEntry(issue) {
-  const state = (issue.status === "open" ? issue.workDraft?.state : issue.closed?.state) || issue.manualDetails || {};
+  const state = (issue.manualPaper ? issue.manualDetails : issue.status === "open" ? issue.workDraft?.state : issue.closed?.state) || issue.manualDetails || {};
   const title = `טייסת ${issue.sheet?.squadron || "—"} · מטוס ${issue.sheet?.aircraft || "—"} · תקלה ${issue.sheet?.serial || "—"}`;
   const status = issue.status === "closed" ? "סגורה" : issue.status === "pendingReview" ? "ממתינה לסגירה" : "פתוחה";
   const lines = [
     issue.sheet?.fault || "ללא תיאור תקלה",
-    `מצב: ${status} · זמן פתיחה: ${issue.createdAt ? new Date(issue.createdAt).toLocaleTimeString("he-IL", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" }) : "—"}`,
+    `מצב: ${status} · זמן פתיחה: ${dateKey(issue.createdAt) ? new Date(typeof issue.createdAt?.toDate === "function" ? issue.createdAt.toDate() : issue.createdAt).toLocaleTimeString("he-IL", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit" }) : "—"}`,
     materialLines(state.removed, "הסרות"), materialLines(state.installed, "הרכבות"),
     materialLines(state.taken, "קשיחים שנצרכו / נלקחו")
   ];
@@ -116,7 +119,7 @@ function renderDailyPreview() {
 
 function printDailyReport() {
   const date = $("#daily-report-date").value;
-  if (date < $("#daily-report-date").min || date > $("#daily-report-date").max) { $("#daily-report-status").textContent = "אפשר להפיק דוח מהיום ועד שישה ימים לאחור בלבד."; return; }
+  if (!date || date < $("#daily-report-date").min || date > $("#daily-report-date").max) { $("#daily-report-status").textContent = "אפשר להפיק דוח מהיום ועד שישה ימים לאחור בלבד."; return; }
   const daily = issuesForDate(date);
   if (!daily.length) { $("#daily-report-status").textContent = "אין תקלות לתאריך שבחרת."; return; }
   const popup = window.open("", "_blank");
@@ -143,8 +146,8 @@ export function initMagatPages() {
 }
 
 export function updateMagatPageData({ faults, loads } = {}) {
-  if (faults) issues = faults;
-  if (loads) keyLoads = loads;
+  if (faults !== undefined) issues = Array.isArray(faults) ? faults : [];
+  if (loads !== undefined) keyLoads = Array.isArray(loads) ? loads : [];
   renderMagatPages();
 }
 

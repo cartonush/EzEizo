@@ -177,4 +177,36 @@ await test('daily journal partition respects local midnight',()=>{
   const sample=event({name:'old'},{name:'new'});sample.time='2026-12-30T22:00:00Z';
   assert.equal(auditRecord('roles',sample).data.day,'2026-12-31');
 });
+await test('lease is bound to exact record, not just a reused serial',async()=>{
+  seed();docs.set('issues/other',{status:'open',sheet:{serial:'test'},teamUids:['test-a'],startedAt:'start'});
+  await db.acquireEditLock('issue','test','sample',user,'a');
+  await assert.rejects(db.saveIssueWorkDraft('other',user.uid,{preflightSaved:true},'a','v1',''));
+  assert.equal(docs.get('issues/other').workDraft,undefined);
+  assert.equal((await db.acquireEditLock('issue','test','other',user,'a')).held,false);
+});
+await test('stale same-account release cannot clear a newer lease',async()=>{
+  seed();await db.acquireEditLock('issue','test','sample',user,'old');
+  await db.releaseEditLock('issue','test','old');
+  await db.acquireEditLock('issue','test','sample',user,'new');
+  await assert.rejects(db.releaseMyEditLock('issue','test','sample',user.uid,'old'));
+  assert.equal(docs.get('editLocks/issue_test').session,'new');
+});
+const draftStorage=await getModule('draft-storage.js');
+await test('draft envelope atomically preserves state and revision on failed save',()=>{
+  const data=new Map();let fail=false;
+  const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>{if(fail)throw new Error('quota');data.set(k,v)},removeItem:k=>data.delete(k)};
+  draftStorage.writeDraftEnvelope(storage,'test',{text:'first'},{dirty:true,base:'v1'});
+  fail=true;assert.throws(()=>draftStorage.writeDraftEnvelope(storage,'test',{text:'second'},{dirty:true,base:'v2'}));
+  const saved=draftStorage.readDraftEnvelope(storage,'test');
+  assert.equal(saved.meta.base,'v1');assert.equal(saved.state.text,'first');
+});
+await test('draft storage is user-scoped and supports old scoped format',()=>{
+  const data=new Map([['a',JSON.stringify({text:'legacy'})],['a:meta',JSON.stringify({base:'v1',dirty:true})]]);
+  const storage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+  assert.equal(draftStorage.readDraftEnvelope(storage,'a').state.text,'legacy');
+  assert.equal(draftStorage.readDraftEnvelope(storage,'b'),null);
+  draftStorage.writeDraftEnvelope(storage,'a',{text:'new'},{dirty:true,base:'v2'});
+  assert.equal(draftStorage.readDraftEnvelope(storage,'a').state.text,'new');
+  draftStorage.clearDraftEnvelope(storage,'a');assert.equal(draftStorage.readDraftEnvelope(storage,'a'),null);
+});
 console.log(passed+'/'+(passed+failed)+' passed');process.exitCode=failed?1:0;

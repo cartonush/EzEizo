@@ -32,6 +32,7 @@ export const aircraftFor = (squadron) => squadron === UNASSIGNED_HISTORY ? unass
 export const allAircraft = () => [...catalogAircraft].sort((a, b) => a.localeCompare(b, "he", { numeric: true }));
 export const sheltersFor = (squadron) => SQUADRONS[squadron]?.shelters || [];
 export function periodFor(date) {
+  if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("תאריך אינו תקין");
   const [year, month, day] = String(date).split("-").map(Number);
   if (!year || !month || !day || new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10) !== date) throw new Error("תאריך אינו תקין");
   const next = new Date(Date.UTC(year, month, 1));
@@ -54,9 +55,10 @@ export function compactRows(rows, columns) {
 // A form that contains only one key must never advance the other key's history.
 export function keyHistoryByAircraft(loads) {
   const history = new Map();
-  for (const load of loads || []) {
-    if (load.status !== "closed" || !load.reviewedAt && !load.completedAt || !Array.isArray(load.rows)) continue;
+  for (const load of Array.isArray(loads) ? loads : []) {
+    if (!load || load.status !== "closed" || !load.reviewedAt && !load.completedAt || !Array.isArray(load.rows)) continue;
     load.rows.forEach((row, index) => {
+      if (!row || !row.aircraft) return;
       const id = String(row.aircraft);
       const entry = history.get(id) || { blue: null, shach: null };
       for (const [type, selected, done] of [
@@ -73,8 +75,9 @@ export function keyHistoryByAircraft(loads) {
   return history;
 }
 export function validateRows(rows, columns, label) {
+  if (!Array.isArray(rows)) return `טבלת ${label} אינה תקינה.`;
   for (const [index, row] of rows.entries()) for (const column of columns) {
-    if (!column.optional && !String(row[column.key] ?? "").trim()) return `בטבלת ${label}, בשורה ${index + 1} חסר ${column.label}.`;
+    if (!column.optional && !String(row?.[column.key] ?? "").trim()) return `בטבלת ${label}, בשורה ${index + 1} חסר ${column.label}.`;
   }
   return "";
 }

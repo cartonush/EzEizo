@@ -14,7 +14,7 @@ export const ATTENDANCE_STATUSES = [
 ];
 const OFFICERS = new Set(["סגם", "סגן", "סרן", "רסן"]);
 const rankIndex = (rank) => { const index = RANK_ORDER.indexOf(rank); return index < 0 ? RANK_ORDER.length : index; };
-const nameSort = (a, b) => (a.name || "").localeCompare(b.name || "", "he");
+const nameSort = (a, b) => String(a.name || "").localeCompare(String(b.name || ""), "he");
 export const permanentService = (value) => /קבע/.test(value || "");
 
 const ATTENDANCE_FILTERS = [
@@ -31,9 +31,9 @@ let latestAttendanceAccounts = [];
 let onAttendanceStatusChange = () => {};
 
 function filteredPeople(accounts) {
-  return accounts.filter((person) => {
-    if (person.deleted || person.active === false) return false;
-    const parts = (person.name || "").trim().split(/\s+/);
+  return (Array.isArray(accounts) ? accounts : []).filter((person) => {
+    if (!person || person.deleted || person.active === false) return false;
+    const parts = String(person.name || "").trim().split(/\s+/);
     const values = {
       attendanceStatus: person.attendanceStatus || "נוכח",
       workStage: String(person.workStage || ""),
@@ -106,17 +106,17 @@ function makeColumnHeader(title, key, accounts, firstTable) {
 }
 
 export function attendanceGroups(accounts) {
-  const people = accounts.filter((person) => !person.deleted && person.active !== false);
+  const people = (Array.isArray(accounts) ? accounts : []).filter((person) => person && !person.deleted && person.active !== false);
   const mandatory = people.filter((person) => /חובה/.test(person.serviceType || ""));
   const remaining = mandatory.filter((person) => String(person.workStage || "").trim() !== "11");
   const groups = [
     { title: "כפלים · חובה · שלב 11", people: mandatory.filter((person) => String(person.workStage || "").trim() === "11").sort(nameSort), style: "trainees" },
     ...DEPARTMENTS.map((department) => ({
       title: `מחלקת ${department}`,
-      people: remaining.filter((person) => (person.department || "").trim() === department).sort(nameSort),
+      people: remaining.filter((person) => String(person.department || "").trim() === department).sort(nameSort),
       style: "regular"
     })),
-    { title: "חובה · מחלקות נוספות", people: remaining.filter((person) => !DEPARTMENTS.includes((person.department || "").trim())).sort(nameSort), style: "regular" },
+    { title: "חובה · מחלקות נוספות", people: remaining.filter((person) => !DEPARTMENTS.includes(String(person.department || "").trim())).sort(nameSort), style: "regular" },
     { title: "קבע", people: people.filter((person) => permanentService(person.serviceType)).sort((a, b) => rankIndex(a.rank) - rankIndex(b.rank) || nameSort(a, b)), style: "permanent" },
     { title: "ללא סוג שירות", people: people.filter((person) => !/חובה|קבע/.test(person.serviceType || "")).sort(nameSort), style: "regular" }
   ];
@@ -153,7 +153,7 @@ export function renderAttendance(accounts, onStatusChange = () => {}) {
       row.className = !permanentService(person.serviceType) && OFFICERS.has(person.rank) ? "attendance-officer" : `attendance-${group.style}`;
       const status = ATTENDANCE_STATUSES.find(([name]) => name === person.attendanceStatus) || ATTENDANCE_STATUSES[0];
       if (status[1]) { row.classList.add("attendance-status-row"); if (["גימלים", "רס״ר", "מחוץ ליחידה", "הרצאות", "צוות לילה"].includes(status[0])) row.classList.add("attendance-status-dark"); row.style.setProperty("--attendance-status-color", status[1]); }
-      const parts = (person.name || "").trim().split(/\s+/);
+      const parts = String(person.name || "").trim().split(/\s+/);
       const qualification = [person.workStage ? `שלב ${person.workStage}` : "", person.magatCertified ? "מג״ת" : ""].filter(Boolean).join(" · ");
       const values = [person.firstName || parts[0], person.lastName || parts.slice(1).join(" "), person.personalNumber, null, qualification, person.department, person.serviceType, person.rank, person.license || "אין"];
       values.forEach((value, index) => {

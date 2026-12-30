@@ -1,9 +1,9 @@
-import { gate, installErrorJournal, revealApp, watchKeyLoads, getKeyLoad, watchTechnicians, watchToolCatalog, createKeyLoad, assignLegacyKeyLoadSerial, closeKeyLoad, approveKeyLoad, saveKeyManagerReview, reopenKeyLoad, appendKeyLoadManagerNote, saveKeyWorkDraft, cancelKeyDispatch, saveKeyInitialIntake, startKeyWork } from "../firebase-sync.js?v=1.9.67";
+import { gate, installErrorJournal, revealApp, watchKeyLoads, getKeyLoad, watchTechnicians, watchToolCatalog, createKeyLoad, assignLegacyKeyLoadSerial, closeKeyLoad, approveKeyLoad, saveKeyManagerReview, reopenKeyLoad, appendKeyLoadManagerNote, saveKeyWorkDraft, cancelKeyDispatch, saveKeyInitialIntake, startKeyWork } from "../firebase-sync.js?v=1.9.68";
 import { attachSignaturePad } from "../signature-canvas.js?v=1.9.31";
 import { KEY_SQUADRONS, UNASSIGNED_HISTORY, KEY_TASKS, KEY_TABLES, aircraftFor, allAircraft, sheltersFor, periodFor, alreadyLoadedForPeriod, compactRows, validateRows, keyHistoryByAircraft } from "./data.js?v=1.9.29";
 import { attachTimeNow } from "../time-now.js?v=1.7.6";
 import { keyLoadTimeline } from "../lifecycle.js?v=1.9.23";
-import { createEditLock } from "../edit-lock.js?v=1.9.67";
+import { createEditLock } from "../edit-lock.js?v=1.9.68";
 import { attachToolPicker, catalogTool, toolNumberRecorded, updateToolCatalog } from "../tool-catalog.js?v=1.9.30";
 import { makeSquadronEmblem } from "../squadron-emblems.js?v=1.9.19";
 import { initializeAircraftCatalog } from "../Metis/aircraft-catalog.js?v=1.1.0";
@@ -726,7 +726,8 @@ $("#reopen-key-load").addEventListener("click", async () => {
   } finally { button.disabled = false; }
 });
 function showView() {
-  const rawHash = decodeURIComponent(location.hash.slice(1));
+  let rawHash;
+  try { rawHash = decodeURIComponent(location.hash.slice(1)); } catch { location.hash = embedded ? "keys" : ""; return; }
   if (embedded && !rawHash.startsWith("keys")) return;
   if (embedded && !loadsReady) return;
   const hash = embedded ? rawHash.replace(/^keys\/?/, "") : rawHash;

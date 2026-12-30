@@ -1,11 +1,12 @@
 import "./sheet-data.js?v=1.7.6";
-import { gate, installErrorJournal, revealApp, watchIssues, watchKeyLoads, watchComponents, watchToolCatalog, refreshTechnicianTasks, getIssue, startIssueWork, saveInitialIntake, addToolIntake, submitForReview, saveIssueWorkDraft, approveIssue, reopenIssue, updateClosedIssueReview } from "./firebase-sync.js?v=1.9.67";
+import { readDraftEnvelope, writeDraftEnvelope, clearDraftEnvelope } from "./draft-storage.js?v=1.0.0";
+import { gate, installErrorJournal, revealApp, watchIssues, watchKeyLoads, watchComponents, watchToolCatalog, refreshTechnicianTasks, getIssue, startIssueWork, saveInitialIntake, addToolIntake, submitForReview, saveIssueWorkDraft, approveIssue, reopenIssue, updateClosedIssueReview } from "./firebase-sync.js?v=1.9.68";
 import { attachSignaturePad } from "./signature-canvas.js?v=1.9.31";
 import { validateTreatment } from "./mechanic-validation.js?v=1.9.39";
 import { attachTimeNow } from "./time-now.js?v=1.7.6";
 import { startHeaderDateTime } from "./header-datetime.js?v=1.9.64";
 import { issueTimeline } from "./lifecycle.js?v=1.9.23";
-import { createEditLock } from "./edit-lock.js?v=1.9.67";
+import { createEditLock } from "./edit-lock.js?v=1.9.68";
 import { initCatalogView } from "./Metis/catalog-view.js?v=1.9.33";
 import { DEFAULT_COMPONENTS, mergeCatalog } from "./Metis/catalog-data.js?v=1.9.33";
 import { makeSquadronEmblem } from "./squadron-emblems.js?v=1.9.19";
@@ -174,10 +175,10 @@ const defaultState = {
   entryTechnicianSignature: "", entryInspectorSignature: "", interimTechnicianSignature: "", interimInspectorSignature: "", interimToolsSignature: "",
   finalTechnicianSignature: "", finalInspectorSignature: "", finalLeadSignature: "", takenSignature: ""
 };
-let state = remoteIssue?.status === "open" && remoteIssue.workDraft?.state ? { ...defaultState, ...remoteIssue.workDraft.state } : loadState();
+let state = remoteIssue?.status === "open" ? { ...defaultState, ...(remoteIssue.workDraft?.state || {}) } : loadState();
 if (remoteIssue?.status === "open") {
   try {
-    const meta = JSON.parse(localStorage.getItem(LOCAL_DRAFT_META) || "null");
+    const meta = readDraftEnvelope(localStorage, STORAGE_KEY, LOCAL_DRAFT_META)?.meta;
     if (meta?.dirty) {
       if (meta.base === loadedDraftAt && meta.definition === (remoteIssue.definitionUpdatedAt || "") && meta.reopened === (remoteIssue.reopenedAt || "")) {
         state = loadState(); draftRevision = 1;
@@ -192,7 +193,7 @@ if (remoteIssue?.status === "open") {
           for (const field of ["repair", "technicianNotes"]) if (local[field] !== undefined) state[field] = local[field];
           draftRevision = 1;
         }
-        localStorage.removeItem(LOCAL_DRAFT_META);
+        writeDraftEnvelope(localStorage, STORAGE_KEY, state, { dirty: restore, base: loadedDraftAt, definition: remoteIssue.definitionUpdatedAt || "", reopened: remoteIssue.reopenedAt || "" });
         draftConflict = !restore;
       }
     }
@@ -234,8 +235,9 @@ let savingTechnicianDraft = false;
 if (["closed", "pendingReview"].includes(remoteIssue?.status) && remoteIssue.closed?.state) {
   state = { ...defaultState, ...remoteIssue.closed.state };
 } else if (remoteIssue?.status === "open" && remoteIssue.reopenedAt && state.reopenMarker !== remoteIssue.reopenedAt) {
-  state = { ...defaultState, ...(remoteIssue.closed?.state || {}), closedAt: "", reopenMarker: remoteIssue.reopenedAt };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  if (!remoteIssue.workDraft?.state && draftRevision === 0) state = { ...defaultState, ...(remoteIssue.closed?.state || {}) };
+  state.closedAt = ""; state.reopenMarker = remoteIssue.reopenedAt;
+  try { writeDraftEnvelope(localStorage, STORAGE_KEY, state, { dirty: draftRevision > persistedRevision, base: loadedDraftAt, definition: remoteIssue.definitionUpdatedAt || "", reopened: remoteIssue.reopenedAt || "" }); } catch {}
 }
 state.completionTime = state.completionTime || "";
 state.arrivalTime = state.arrivalTime || "";
@@ -247,15 +249,14 @@ state.actions[1] = Boolean(state.arrivalTime) || Boolean(remoteIssue?.status ===
 state.actions[ACTIONS.length - 1] = Boolean(state.completionTime);
 
 function loadState() {
-  try { return { ...defaultState, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}") }; }
+  try { return { ...defaultState, ...(readDraftEnvelope(localStorage, STORAGE_KEY, LOCAL_DRAFT_META)?.state || {}) }; }
   catch { return { ...defaultState }; }
 }
 
 function persistLocalDraft(dirty) {
   const status = document.querySelector("#save-state");
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    localStorage.setItem(LOCAL_DRAFT_META, JSON.stringify({ dirty, base: loadedDraftAt, definition: remoteIssue?.definitionUpdatedAt || "", reopened: remoteIssue?.reopenedAt || "" }));
+    writeDraftEnvelope(localStorage, STORAGE_KEY, state, { dirty, base: loadedDraftAt, definition: remoteIssue?.definitionUpdatedAt || "", reopened: remoteIssue?.reopenedAt || "" });
     delete status.dataset.state;
     status.textContent = dirty ? "נשמר במכשיר · ממתין לסנכרון" : "נשמר במכשיר ובשרת";
   } catch {
@@ -802,8 +803,7 @@ async function submitTreatment() {
     await editLock.renew();
     await submitForReview(sheet.id, record, closingState, editLock.session);
     Object.assign(state, closingState);
-    try { localStorage.removeItem(LOCAL_DRAFT_META); } catch {}
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* The transaction has already saved the form on the server. */ }
+    try { clearDraftEnvelope(localStorage, STORAGE_KEY, LOCAL_DRAFT_META); } catch { /* The transaction has already saved the form on the server. */ }
     showClosed();
     editLock.dispose();
     document.querySelector("#close-title").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -981,7 +981,7 @@ watchIssues((issues, partialError = "") => {
   }
   if (["closed", "pendingReview"].includes(current?.status) && !state.closedAt) {
     state = { ...defaultState, ...current.closed.state };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    try { clearDraftEnvelope(localStorage, STORAGE_KEY, LOCAL_DRAFT_META); } catch {}
     location.reload();
   }
 }, (error) => { issuesReady = true; issueListError = error.message; renderIssueList(); if (error.code === "unavailable") document.dispatchEvent(new Event("ezeizo:connection-lost")); }, managerClosedView ? null : currentUser.uid);

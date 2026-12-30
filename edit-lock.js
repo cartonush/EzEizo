@@ -1,4 +1,4 @@
-import { acquireEditLock, releaseEditLock, releaseMyEditLock, watchEditLock } from "./firebase-sync.js?v=1.9.67";
+import { acquireEditLock, releaseEditLock, releaseMyEditLock, watchEditLock } from "./firebase-sync.js?v=1.9.68";
 
 // The lease expires after a crashed window. A live editor renews it regularly.
 export function createEditLock({ kind, serialOrId, formId, user, onChange, manager = false }) {
@@ -62,7 +62,7 @@ export function createEditLock({ kind, serialOrId, formId, user, onChange, manag
   }
   async function releaseMine() {
     if (held || disposed || currentLock?.ownerUid !== user.uid) return;
-    await releaseMyEditLock(kind, serialOrId, formId, user.uid);
+    await releaseMyEditLock(kind, serialOrId, formId, user.uid, currentLock.session);
     currentLock = null;
     await acquire();
   }
