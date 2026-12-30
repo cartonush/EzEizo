@@ -1,4 +1,4 @@
-import { readAircraftCatalog, watchAircraftCatalog, saveAircraftCatalog } from "../firebase-sync.js?v=1.9.66";
+import { readAircraftCatalog, watchAircraftCatalog, saveAircraftCatalog } from "../firebase-sync.js?v=1.9.67";
 import { SQUADRONS, ALL_AIRCRAFT } from "./catalog.js?v=1.9.1";
 import { updateAircraftOptions } from "../keys/data.js?v=1.9.29";
 
