@@ -24,7 +24,7 @@ def fake_source(role):
     # Synthetic long names, spaces and hyphens exercise the real table layout.
     for index, (first, last) in enumerate([("משתמש","דמה"),("אלכסנדר","משפחתדוגמהארוכה"),("משתמשבדיקהארוך","בן דוגמה"),("בדיקה","דוגמה-ארוכה-במיוחד"),("יהונתן","משתמש לדוגמה")]):
         people[index].update(firstName=first,lastName=last,name=f"{first} {last}")
-    sample_catalog={"squadrons":[{"id":"דמה א"},{"id":"דמה ב"}],"shelters":[{"id":"demo-shelter","name":"דמה 1","squadronId":"דמה א"}],"aircraft":[{"tail":"007","squadronId":"דמה א"},{"tail":"008","squadronId":""},{"tail":"009","squadronId":"דמה ב","archived":True}],"updatedAt":"synthetic"}
+    sample_catalog={"squadrons":[{"id":"101"},{"id":"דמה ב"}],"shelters":[{"id":"demo-shelter","name":"דמה 1","squadronId":"101"},{"id":"demo-shelter-2","name":"דמה 2","squadronId":""}],"aircraft":[{"tail":"007","squadronId":"101"},{"tail":"008","squadronId":""},{"tail":"009","squadronId":"דמה ב","archived":True}],"updatedAt":"synthetic"}
     custom = {
         "gate":f"async () => ({json.dumps(user)})",
         "revealApp":"""() => {document.querySelector('main').hidden=false; document.querySelector('#app-skeleton')?.remove();}""",
@@ -177,6 +177,46 @@ with sync_playwright() as p:
             assert not errors,errors
         finally: ctx.close()
     case("attendance popup anchor / Escape / hash navigation / back",attendance_popup)
+    def design_review():
+        ctx,page,errors=open_page("systemAdmin","/Metis/",1440)
+        try:
+            def go(route):
+                page.evaluate("(r)=>location.hash=r",route)
+                page.locator("#view-"+route).wait_for(state="visible")
+            go("open")
+            date=page.locator("#fault-from")
+            all_dates=page.locator("#fault-all-dates")
+            a,b=date.bounding_box(),all_dates.bounding_box()
+            assert abs(a["width"]-b["width"])<1 and abs(a["height"]-b["height"])<1,(a,b)
+            assert b["y"]-(a["y"]+a["height"])>=8,(a,b)
+            assert date.evaluate("(e)=>getComputedStyle(e).fontSize")=="16px"
+            assert date.evaluate("(e)=>getComputedStyle(e).textAlign")=="center"
+            for route in ("systems","components"):
+                go(route)
+                sel=page.locator("#"+route+"-table select").first
+                assert sel.evaluate("(e)=>getComputedStyle(e).borderRadius")=="10px"
+                assert sel.evaluate("(e)=>getComputedStyle(e).fontSize")=="16px"
+                buttons=page.locator("#"+route+"-table tr").first.locator("button")
+                a,b=[buttons.nth(i).bounding_box() for i in (0,1)]
+                assert abs(a["width"]-b["width"])<1 and abs(a["height"]-b["height"])<1,(route,a,b)
+            for route in ("squadrons","shelters","shelter-assign","aircraft"):
+                go(route)
+                head=page.locator("#view-"+route+" .section-heading h2").bounding_box()
+                back=page.locator("#view-"+route+" .catalog-back").bounding_box()
+                assert back["x"]+back["width"]<head["x"] and abs(back["y"]+back["height"]/2-head["y"]-head["height"]/2)<25,(route,head,back)
+                assert page.locator("#view-"+route+" .catalog-records").is_visible()
+                img=page.locator("#view-"+route+" .catalog-squadron-badge img").first
+                img.wait_for(state="visible")
+                img.evaluate("(e)=>e.decode()")
+                assert img.evaluate("(e)=>e.naturalWidth>0")
+            for route in ("shelters","aircraft"):
+                go(route)
+                buttons=page.locator("#view-"+route+" .catalog-row-actions").first.locator("button")
+                a,b=[buttons.nth(i).bounding_box() for i in (0,1)]
+                assert abs(a["width"]-b["width"])<1 and abs(a["x"]-b["x"])<1 and abs(a["height"]-b["height"])<1,(route,a,b)
+            assert not errors,errors
+        finally: ctx.close()
+    case("desktop design review / controls / cards / emblems",design_review)
     if visual_output:
         def capture(page, label, errors):
             page.evaluate("document.fonts.ready")
@@ -201,7 +241,9 @@ with sync_playwright() as p:
             if not label.endswith("-filter") and start==0 and last>0:
                 step=max(200,geometry["h"]-150)
                 offsets=list(range(0,last+1,step))
-                if offsets[-1]!=last: offsets.append(last)
+                if offsets[-1]!=last:
+                    if len(offsets)>1 and last-offsets[-1]<150: offsets[-1]=last
+                    else: offsets.append(last)
             segments=[]
             for i,offset in enumerate(offsets,1):
                 if offset!=page.evaluate("window.scrollY"):
@@ -229,6 +271,15 @@ with sync_playwright() as p:
                         page.evaluate("window.scrollTo(0,0)")
                         assert page.locator(".attendance-column-filter").count()==0, "attendance popup leaked to another capture"
                         capture(page,name,errors)
+                        if role=="systemAdmin" and width==1440 and route=="squadrons":
+                            page.locator("#squadrons-list .issue-item button").first.click()
+                            page.locator("#squadron-detail").wait_for(state="visible")
+                            capture(page,name+"-detail",errors)
+                        if role=="systemAdmin" and width==1440 and route=="shelter-assign":
+                            page.locator("#shelter-assign-table button").first.click()
+                            page.locator("#catalog-assignment-dialog").wait_for(state="visible")
+                            capture(page,name+"-dialog",errors)
+                            page.locator("#catalog-assignment-cancel").click()
                         if route=="attendance":
                             name_metrics=page.evaluate("""() => {
                               const cells=[...document.querySelectorAll('.attendance-table tbody tr td:nth-child(-n+2)')];
@@ -297,3 +348,4 @@ with sync_playwright() as p:
 server.shutdown()
 print(f"{sum(passed for _,passed in results)}/{len(results)} passed")
 raise SystemExit(0 if all(passed for _,passed in results) else 1)
+

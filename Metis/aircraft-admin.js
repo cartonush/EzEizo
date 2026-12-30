@@ -1,5 +1,7 @@
 import { getAircraftCatalog, persistAircraftCatalog } from "./aircraft-catalog.js?v=1.0.0";
 
+import { makeSquadronEmblem } from "../squadron-emblems.js?v=1.9.19";
+
 const $ = (selector) => document.querySelector(selector);
 const make = (tag, text, className) => { const node = document.createElement(tag); if (text != null) node.textContent = text; if (className) node.className = className; return node; };
 let catalog = getAircraftCatalog();
@@ -15,6 +17,36 @@ function showStatus(selector, message, error = false) {
   if (error) node.dataset.state = "error"; else delete node.dataset.state;
 }
 function squadronLabel(id) { return catalog.squadrons.find((item) => item.id === id)?.id || "ללא שיוך"; }
+function squadronBadge(id, label = squadronLabel(id)) {
+  const badge = make("span", null, "catalog-squadron-badge");
+  const emblem = id && makeSquadronEmblem(id);
+  if (emblem) badge.append(emblem);
+  else if (id) {
+    const placeholder = make("span", String(id).trim().slice(0, 2), "catalog-emblem-placeholder");
+    placeholder.setAttribute("aria-hidden", "true");
+    badge.append(placeholder);
+  }
+  badge.append(make("span", label));
+  return badge;
+}
+function squadronCell(id, label = "טייסת משויכת") {
+  const cell = make("td");
+  cell.dataset.label = label;
+  cell.append(squadronBadge(id));
+  return cell;
+}
+function labeledCell(value, label) {
+  const cell = make("td", value);
+  cell.dataset.label = label;
+  return cell;
+}
+function actionCell() {
+  const cell = make("td", null, "catalog-action-cell");
+  cell.dataset.label = "פעולות";
+  const actions = make("div", null, "catalog-row-actions");
+  cell.append(actions);
+  return [cell, actions];
+}
 function makeAction(label, action, danger = false) {
   const button = make("button", label, `secondary-button${danger ? " danger-button" : ""}`); button.type = "button"; button.addEventListener("click", action); return button;
 }
@@ -32,12 +64,13 @@ async function save(next, statusSelector) {
 function renderSquadrons() {
   const list = $("#squadrons-list"); list.replaceChildren();
   for (const squadron of catalog.squadrons.filter(visible)) {
-    const card = make("article", null, "issue-item"), title = make("strong", `טייסת ${squadron.id}`);
+    const card = make("article", null, "issue-item"), title = make("strong");
+    title.append(squadronBadge(squadron.id, `טייסת ${squadron.id}`));
     const shelterCount = catalog.shelters.filter((item) => item.squadronId === squadron.id).length;
     const aircraftCount = catalog.aircraft.filter((item) => item.squadronId === squadron.id).length;
     const view = makeAction(`פרטים · ${shelterCount} דת״קים · ${aircraftCount} מטוסים`, () => {
       selectedSquadron = squadron.id;
-      $("#squadron-detail-title").textContent = `טייסת ${squadron.id}`;
+      $("#squadron-detail-title").replaceChildren(squadronBadge(squadron.id, `טייסת ${squadron.id}`));
       const shelters = catalog.shelters.filter((item) => item.squadronId === squadron.id).map((item) => item.name);
       const aircraft = catalog.aircraft.filter((item) => item.squadronId === squadron.id).map((item) => item.tail).sort((a, b) => a.localeCompare(b, "he", { numeric: true }));
       $("#squadron-shelters").replaceChildren(...(shelters.length ? shelters : ["אין דת״קים משויכים"]).map((value) => make("li", value)));
@@ -54,7 +87,7 @@ function renderSquadrons() {
       }
       if (await save(next, "#squadron-admin-status")) { if (selectedSquadron === squadron.id) { selectedSquadron = ""; $("#squadron-detail").hidden = true; } renderAll(); }
     }, !squadron.archived);
-    card.append(title, view, remove); list.append(card);
+    const actions = make("div", null, "catalog-row-actions"); actions.append(view, remove); card.append(title, actions); list.append(card);
   }
   if (!catalog.squadrons.some(visible)) list.textContent = "אין טייסות ברשימה.";
 }
@@ -62,39 +95,39 @@ function renderSquadrons() {
 function renderShelters() {
   const body = $("#shelters-table"); body.replaceChildren();
   for (const shelter of catalog.shelters.filter(visible).sort((a, b) => a.name.localeCompare(b.name, "he"))) {
-    const row = document.createElement("tr"); row.append(make("td", shelter.name), make("td", squadronLabel(shelter.squadronId)));
-    const actions = document.createElement("td");
+    const row = document.createElement("tr"); row.append(labeledCell(shelter.name, "דת״ק"), squadronCell(shelter.squadronId));
+    const [actionCellNode, actions] = actionCell();
     if (!shelter.archived) actions.append(makeAction("העבר / שייך", () => openAssignment("shelter", shelter.id, shelter.name, shelter.squadronId)));
     actions.append(makeAction(shelter.archived ? "שחזר דת״ק" : "העבר לארכיון", async () => {
       if (!window.confirm(shelter.archived ? "לשחזר את הדת״ק ללא שיוך?" : "להעביר את הדת״ק לארכיון? הנתונים יישמרו.")) return;
       const next = structuredClone(catalog); const item = next.shelters.find(item => item.id === shelter.id); item.archived = !shelter.archived; item.squadronId = "";
       if (await save(next, "#shelter-admin-status")) renderAll();
     }, !shelter.archived));
-    row.append(actions); body.append(row);
+    row.append(actionCellNode); body.append(row);
   }
 }
 
 function renderShelterAssignments() {
   const body = $("#shelter-assign-table"); body.replaceChildren();
   for (const shelter of catalog.shelters.filter(item => !item.archived).sort((a, b) => a.name.localeCompare(b.name, "he"))) {
-    const row = document.createElement("tr"); row.append(make("td", shelter.name), make("td", squadronLabel(shelter.squadronId)));
-    const action = document.createElement("td"); action.append(makeAction(shelter.squadronId ? "העבר לטייסת אחרת" : "שייך לטייסת", () => openAssignment("shelter", shelter.id, shelter.name, shelter.squadronId)));
-    row.append(action); body.append(row);
+    const row = document.createElement("tr"); row.append(labeledCell(shelter.name, "דת״ק"), squadronCell(shelter.squadronId, "טייסת נוכחית"));
+    const [actionCellNode, action] = actionCell(); action.append(makeAction(shelter.squadronId ? "העבר לטייסת אחרת" : "שייך לטייסת", () => openAssignment("shelter", shelter.id, shelter.name, shelter.squadronId)));
+    row.append(actionCellNode); body.append(row);
   }
 }
 
 function renderAircraft() {
   const body = $("#aircraft-table"); body.replaceChildren();
   for (const aircraft of catalog.aircraft.filter(visible).sort((a, b) => a.tail.localeCompare(b.tail, "he", { numeric: true }))) {
-    const row = document.createElement("tr"); row.append(make("td", aircraft.tail), make("td", squadronLabel(aircraft.squadronId)));
-    const actions = document.createElement("td");
+    const row = document.createElement("tr"); row.append(labeledCell(aircraft.tail, "מספר זנב"), squadronCell(aircraft.squadronId));
+    const [actionCellNode, actions] = actionCell();
     if (!aircraft.archived) actions.append(makeAction(aircraft.squadronId ? "העבר לטייסת אחרת" : "שייך לטייסת", () => openAssignment("aircraft", aircraft.tail, aircraft.tail, aircraft.squadronId)));
     actions.append(makeAction(aircraft.archived ? "שחזר מטוס" : "העבר לארכיון", async () => {
       if (!window.confirm(aircraft.archived ? "לשחזר את המטוס ללא שיוך?" : "להעביר את המטוס לארכיון? הקבועים וכל ההיסטוריה יישמרו.")) return;
       const next = structuredClone(catalog); const item = next.aircraft.find(item => item.tail === aircraft.tail); item.archived = !aircraft.archived; item.squadronId = "";
       if (await save(next, "#aircraft-admin-status")) renderAll();
     }, !aircraft.archived));
-    row.append(actions); body.append(row);
+    row.append(actionCellNode); body.append(row);
   }
 }
 
@@ -162,3 +195,4 @@ export function initAircraftAdmin(managerUser) {
   document.addEventListener("ezeizo:aircraft-catalog-updated", (event) => { catalog = structuredClone(event.detail); renderAll(); });
   renderAll();
 }
+

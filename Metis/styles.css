@@ -498,3 +498,73 @@ main:has(#view-work-status:not([hidden])) { width: min(1600px, calc(100% - 48px)
 .catalog-assignment-dialog form { display: grid; gap: 12px; text-align: right; }
 .catalog-assignment-dialog form h2, .catalog-assignment-dialog form p { margin: 0; }
 .catalog-assignment-dialog .dialog-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-start; }
+
+
+/* Desktop review: consistent fields, equal actions and clearly separated records. */
+#view-open .manager-grid input[type="date"] {
+  width: min(100%, 190px);
+  height: 44px; min-height: 44px; font-size: 16px; direction: ltr;
+  text-align: center; position: relative; padding-inline: 28px;
+}
+#view-open .manager-grid input[type="date"]::-webkit-datetime-edit {
+  flex: 1; padding: 0; text-align: center;
+}
+#view-open .manager-grid input[type="date"]::-webkit-calendar-picker-indicator {
+  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+}
+#fault-all-dates {
+  box-sizing: border-box; width: min(100%, 190px); height: 44px;
+  margin-block: 10px 14px;
+}
+#systems-table input, #systems-table select, #components-table input, #components-table select {
+  box-sizing: border-box; width: 100%; max-width: none; min-width: 0;
+  min-height: 44px; border: 1px solid #c8dce7; border-radius: 10px;
+  background: #fbfdfe; color: #173b5d; font: 400 16px var(--ui-font, Heebo, Arial, sans-serif);
+  padding: 8px 10px;
+}
+#systems-table td[data-label="פעולות"], #components-table td[data-label="פעולות"] { vertical-align: middle; }
+#systems-table td[data-label="פעולות"] > button, #components-table td[data-label="פעולות"] > button {
+  box-sizing: border-box; display: flex; width: 100%; height: 44px; margin: 0;
+}
+#systems-table td[data-label="פעולות"] > button + button, #components-table td[data-label="פעולות"] > button + button { margin-top: 7px; }
+@media (max-width: 1500px) {
+  #systems-table td[data-label="פעולות"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #systems-table td[data-label="פעולות"]::before { grid-column: 1 / -1; }
+  #systems-table td[data-label="פעולות"] > button + button { margin-top: 0; }
+}
+@media (max-width: 620px) {
+  #components-table td[data-label="פעולות"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #components-table td[data-label="פעולות"]::before { grid-column: 1 / -1; }
+  #components-table td[data-label="פעולות"] > button + button { margin-top: 0; }
+}
+.catalog-admin-page .section-heading { align-items: center; flex-wrap: wrap; }
+.catalog-admin-page .catalog-back { margin-inline-start: auto; flex: 0 0 auto; }
+.catalog-panel, .catalog-detail-panel {
+  min-width: 0; padding: 16px; border: 1px solid #d6e2e8; border-radius: 12px; background: #f8fbfd;
+}
+.catalog-divider { border: 0; border-top: 1px solid #d6e2e8; margin: 16px 0; }
+.catalog-controls .directory-form { margin-block: 10px 0; }
+.catalog-controls .copy-status:empty { display: none; }
+.catalog-records .directory-table { min-width: 0; border-collapse: separate; border-spacing: 0 10px; table-layout: fixed; }
+.catalog-records .directory-table th { border: 0; }
+.catalog-records .directory-table th:last-child { width: min(35%, 230px); }
+.catalog-records .directory-table td { background: white; border-block: 1px solid #d6e2e8; overflow-wrap: anywhere; }
+.catalog-records .directory-table td:first-child { border-inline-start: 1px solid #d6e2e8; border-start-start-radius: 12px; border-end-start-radius: 12px; }
+.catalog-records .directory-table td:last-child { border-inline-end: 1px solid #d6e2e8; border-start-end-radius: 12px; border-end-end-radius: 12px; }
+.catalog-row-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 100%; }
+.catalog-admin-page .catalog-row-actions > .secondary-button { box-sizing: border-box; width: 100%; margin: 0 !important; min-height: 44px; }
+.catalog-admin-page .issue-item { background: #fff; padding: 15px; gap: 12px; }
+.catalog-admin-page .issue-item .catalog-row-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.catalog-squadron-badge { display: inline-flex; align-items: center; gap: 10px; min-width: 0; font-weight: 700; color: #173b5d; }
+.catalog-squadron-badge .squadron-emblem, .catalog-emblem-placeholder { width: 36px; height: 36px; object-fit: contain; flex-shrink: 0; }
+.catalog-emblem-placeholder { display: inline-grid; place-items: center; border: 1px solid #c8dce7; border-radius: 50%; background: #e8f2f7; font-size: 12px; color: #173b5d; }
+#squadron-detail { margin-top: 16px; }
+.catalog-detail-panel h4 { margin-top: 0; }
+@media (max-width: 620px) {
+  .catalog-panel { padding: 10px; }
+  .catalog-records .directory-table tr { background: white; }
+  .catalog-records .directory-table td { border: 0; background: transparent; }
+  .catalog-records .directory-table td:first-child, .catalog-records .directory-table td:last-child { border: 0; }
+  .catalog-admin-page .issue-item .catalog-row-actions { grid-template-columns: minmax(0, 1fr); }
+  .catalog-detail-panel { padding: 10px; }
+}
