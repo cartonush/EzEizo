@@ -145,6 +145,38 @@ with sync_playwright() as p:
             assert 'current' in result and 'old' not in result and 'duplicate' not in result,result
         finally:ctx.close()
     case("report renderer / reopened state / no duplicate intake",dates)
+    def attendance_popup():
+        ctx,page,errors=open_page("manager","/Metis/",1440)
+        try:
+            page.locator("main").wait_for(state="visible",timeout=8000)
+            page.evaluate("location.hash='attendance'")
+            page.locator("#view-attendance").wait_for(state="visible")
+            tables=page.locator(".attendance-table")
+            assert tables.count()>1
+            button=tables.nth(1).locator("th button").first
+            button.scroll_into_view_if_needed()
+            button.click()
+            popup=page.locator(".attendance-column-filter")
+            popup.wait_for(state="visible")
+            expanded=tables.nth(1).locator("th button[aria-expanded='true']")
+            assert expanded.count()==1
+            page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+            a=expanded.bounding_box(); b=popup.bounding_box()
+            assert a and b and abs((a["x"]+a["width"])-(b["x"]+b["width"]))<25,(a,b)
+            page.keyboard.press("Escape")
+            popup.wait_for(state="detached")
+            button.click()
+            popup.wait_for(state="visible")
+            # Direct hash navigation exercises the original screenshot failure.
+            page.evaluate("location.hash='new'")
+            page.locator("#view-new").wait_for(state="visible")
+            popup.wait_for(state="detached")
+            page.go_back()
+            page.locator("#view-attendance").wait_for(state="visible")
+            assert popup.count()==0
+            assert not errors,errors
+        finally: ctx.close()
+    case("attendance popup anchor / Escape / hash navigation / back",attendance_popup)
     if visual_output:
         def capture(page, label, errors):
             page.evaluate("document.fonts.ready")
@@ -174,6 +206,7 @@ with sync_playwright() as p:
                         view="closed" if route=="pending" else route
                         page.locator(f"#view-{view}").wait_for(state="visible",timeout=3000)
                         page.evaluate("window.scrollTo(0,0)")
+                        assert page.locator(".attendance-column-filter").count()==0, "attendance popup leaked to another capture"
                         capture(page,name,errors)
                         if route=="attendance":
                             name_metrics=page.evaluate("""() => {
@@ -189,6 +222,7 @@ with sync_playwright() as p:
                                 button.click()
                                 capture(page,name+"-filter",errors)
                                 page.keyboard.press("Escape")
+                                page.locator(".attendance-column-filter").wait_for(state="detached",timeout=2000)
                     except Exception as exc:
                         visual_results.append({"screen":name,"error":str(exc)[:500]})
                         print("VISUAL FAIL",name,str(exc)[:500],flush=True)

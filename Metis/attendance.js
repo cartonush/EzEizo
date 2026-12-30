@@ -55,6 +55,7 @@ function filteredPeople(accounts) {
 }
 
 let openFilterKey = "";
+let openFilterGroup = "";
 const TEXT_FILTERS = [["שם", "firstName"], ["שם משפחה", "lastName"], ["מספר אישי", "personalNumber"]];
 function placeAttendanceFilter(menu, button) {
   const anchor = button.getBoundingClientRect();
@@ -64,15 +65,18 @@ function placeAttendanceFilter(menu, button) {
   menu.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, anchor.right - width))}px`;
   menu.style.top = `${Math.max(12, Math.min(window.innerHeight - Math.min(menu.offsetHeight, window.innerHeight - 24) - 12, anchor.bottom + 6))}px`;
 }
-function makeColumnHeader(title, key, accounts, firstTable) {
+function makeColumnHeader(title, key, accounts, groupTitle) {
   const th = document.createElement("th");
   if (!key) { th.textContent = title; return th; }
   th.className = "attendance-filter-heading";
   const button = document.createElement("button"); button.type = "button"; button.className = "attendance-filter-toggle";
-  button.textContent = `${title} ▾`; button.setAttribute("aria-expanded", String(firstTable && openFilterKey === key));
-  button.addEventListener("click", () => { openFilterKey = openFilterKey === key ? "" : key; renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange); });
+  button.textContent = `${title} ▾`; button.setAttribute("aria-expanded", String(openFilterGroup === groupTitle && openFilterKey === key));
+  button.addEventListener("click", () => {
+    if (openFilterGroup === groupTitle && openFilterKey === key) closeAttendanceFilter();
+    else { openFilterKey = key; openFilterGroup = groupTitle; renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange); }
+  });
   th.append(button);
-  if (!firstTable || openFilterKey !== key) return th;
+  if (openFilterGroup !== groupTitle || openFilterKey !== key) return th;
   const menu = document.createElement("div"); menu.className = "attendance-column-filter";
   const textFilter = TEXT_FILTERS.find(([, filterKey]) => filterKey === key);
   if (textFilter) {
@@ -130,22 +134,24 @@ export function renderAttendance(accounts, onStatusChange = () => {}) {
   const root = document.querySelector("#attendance-groups");
   const clearAll = document.querySelector("#attendance-clear-filters");
   if (clearAll) clearAll.onclick = () => { attendanceFilters = {}; openFilterKey = ""; renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange); };
+  const previousScroll = new Map([...root.querySelectorAll(".attendance-group")].map(section => [section.dataset.groupTitle, section.querySelector(".table-wrap")?.scrollLeft || 0]));
   root.replaceChildren();
   const groups = attendanceGroups(filteredPeople(accounts));
+  if (openFilterKey && !groups.some(group => group.title === openFilterGroup)) openFilterGroup = groups[0]?.title || "";
   if (!groups.length) {
     root.append(document.createTextNode("אין טכנאים שתואמים לסינון. "));
     const reset = document.createElement("button"); reset.type = "button"; reset.className = "attendance-filter-clear attendance-no-results-clear"; reset.textContent = "נקה את כל הסינונים";
     reset.addEventListener("click", () => { attendanceFilters = {}; openFilterKey = ""; renderAttendance(latestAttendanceAccounts, onAttendanceStatusChange); }); root.append(reset); return;
   }
-  for (const [groupIndex, group] of groups.entries()) {
-    const section = document.createElement("section"); section.className = "attendance-group";
+  for (const group of groups) {
+    const section = document.createElement("section"); section.className = "attendance-group"; section.dataset.groupTitle = group.title;
     const heading = document.createElement("h3"); heading.textContent = `${group.title} · ${group.people.length}`;
     const wrap = document.createElement("div"); wrap.className = "table-wrap";
     const table = document.createElement("table"); table.className = "attendance-table";
     const thead = document.createElement("thead");
     const head = document.createElement("tr");
     const headers = [["שם", "firstName"], ["שם משפחה", "lastName"], ["מספר אישי", "personalNumber"], ["נוכחות", "attendanceStatus"], ["שלב עבודה / הסמכה", "workStage"], ["מחלקה", "department"], ["סוג שירות", "serviceType"], ["דרגה", "rank"], ["רישיון", "license"]];
-    headers.forEach(([title, key]) => head.append(makeColumnHeader(title, key, accounts, groupIndex === 0)));
+    headers.forEach(([title, key]) => head.append(makeColumnHeader(title, key, accounts, group.title)));
     thead.append(head);
     const body = document.createElement("tbody");
     for (const person of group.people) {
@@ -174,13 +180,39 @@ export function renderAttendance(accounts, onStatusChange = () => {}) {
       });
       body.append(row);
     }
-    table.append(thead, body); wrap.append(table); section.append(heading, wrap); root.append(section);
+    table.append(thead, body); wrap.append(table); section.append(heading, wrap); root.append(section); wrap.scrollLeft = previousScroll.get(group.title) || 0;
   }
 }
 
+export function closeAttendanceFilter() {
+  openFilterKey = "";
+  openFilterGroup = "";
+  document.querySelectorAll(".attendance-column-filter").forEach(menu => menu.remove());
+  document.querySelectorAll(".attendance-filter-toggle[aria-expanded='true']").forEach(button => button.setAttribute("aria-expanded", "false"));
+}
 document.addEventListener("click", (event) => {
   if (!openFilterKey || event.target.closest(".attendance-column-filter, .attendance-filter-toggle, #attendance-clear-filters")) return;
-  openFilterKey = "";
-  document.querySelectorAll(".attendance-column-filter").forEach((menu) => menu.remove());
-  document.querySelectorAll(".attendance-filter-toggle[aria-expanded='true']").forEach((button) => button.setAttribute("aria-expanded", "false"));
+  closeAttendanceFilter();
 });
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && openFilterKey) closeAttendanceFilter();
+});
+if (typeof window !== "undefined") {
+  window.addEventListener("hashchange", closeAttendanceFilter);
+  window.addEventListener("popstate", closeAttendanceFilter);
+  window.addEventListener("resize", closeAttendanceFilter);
+  // Re-anchor on scroll, or close if the original column has scrolled out of view.
+  document.addEventListener("scroll", event => {
+    if (!openFilterKey || event.target?.closest?.(".attendance-column-filter")) return;
+    requestAnimationFrame(() => {
+      const menu = document.querySelector(".attendance-column-filter");
+      const button = document.querySelector(".attendance-filter-toggle[aria-expanded='true']");
+      if (!menu || !button) return;
+      const rect = button.getBoundingClientRect();
+      const wrap = button.closest(".table-wrap")?.getBoundingClientRect();
+      if (rect.bottom < 0 || rect.top > window.innerHeight || rect.right < 0 || rect.left > window.innerWidth ||
+          (wrap && (rect.right < wrap.left || rect.left > wrap.right))) { closeAttendanceFilter(); return; }
+      placeAttendanceFilter(menu, button);
+    });
+  }, true);
+}
