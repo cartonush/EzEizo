@@ -1,14 +1,15 @@
-import { gate, revealApp, watchKeyLoads, getKeyLoad, watchTechnicians, watchToolCatalog, createKeyLoad, assignLegacyKeyLoadSerial, closeKeyLoad, approveKeyLoad, saveKeyManagerReview, reopenKeyLoad, appendKeyLoadManagerNote, saveKeyWorkDraft, cancelKeyDispatch, saveKeyInitialIntake, startKeyWork } from "../firebase-sync.js?v=1.9.66";
+import { gate, installErrorJournal, revealApp, watchKeyLoads, getKeyLoad, watchTechnicians, watchToolCatalog, createKeyLoad, assignLegacyKeyLoadSerial, closeKeyLoad, approveKeyLoad, saveKeyManagerReview, reopenKeyLoad, appendKeyLoadManagerNote, saveKeyWorkDraft, cancelKeyDispatch, saveKeyInitialIntake, startKeyWork } from "../firebase-sync.js?v=1.9.67";
 import { attachSignaturePad } from "../signature-canvas.js?v=1.9.31";
 import { KEY_SQUADRONS, UNASSIGNED_HISTORY, KEY_TASKS, KEY_TABLES, aircraftFor, allAircraft, sheltersFor, periodFor, alreadyLoadedForPeriod, compactRows, validateRows, keyHistoryByAircraft } from "./data.js?v=1.9.29";
 import { attachTimeNow } from "../time-now.js?v=1.7.6";
 import { keyLoadTimeline } from "../lifecycle.js?v=1.9.23";
-import { createEditLock } from "../edit-lock.js?v=1.9.66";
+import { createEditLock } from "../edit-lock.js?v=1.9.67";
 import { attachToolPicker, catalogTool, toolNumberRecorded, updateToolCatalog } from "../tool-catalog.js?v=1.9.30";
 import { makeSquadronEmblem } from "../squadron-emblems.js?v=1.9.19";
 import { initializeAircraftCatalog } from "../Metis/aircraft-catalog.js?v=1.1.0";
 
 export function initKeyPages({ user, embedded = false }) {
+if (!embedded) installErrorJournal(user, "keys");
 const manager = embedded || !location.pathname.toLowerCase().includes("/mechanic/");
 const route = (part) => embedded ? `keys/${part}` : part;
 const backSelector = embedded ? "#key-back-link" : "#back-link";
@@ -30,10 +31,20 @@ watchToolCatalog((items) => {
 }, (error) => { if (!embedded) setMessage("#work-status", `טעינת מאגר הכלים נכשלה: ${error.message}`, true); });
 let editLock = null, lockedLoadId = "", lockReady = false, verifyGeneration = 0;
 const confirmedDrafts = new Map();
-let workLoadId = "", draftTimer = null, pendingDraft = Promise.resolve();
+let workLoadId = "", draftTimer = null, localWorkTimer = null, pendingDraft = Promise.resolve();
+let pendingLocalWork = null;
+function flushLocalWork() {
+  clearTimeout(localWorkTimer); localWorkTimer = null;
+  if (!pendingLocalWork) return;
+  const {id, snapshot, base} = pendingLocalWork; pendingLocalWork = null;
+  try { localStorage.setItem(workStorageKey(id), JSON.stringify({state: snapshot, base})); if (activeLoad?.id === id) setMessage("#work-status", "נשמר במכשיר · ממתין לסנכרון"); }
+  catch { if (activeLoad?.id === id) setMessage("#work-status", "שמירה במכשיר נכשלה. השאר את הטופס פתוח.", true); }
+}
+document.addEventListener("focusout", flushLocalWork);
+document.addEventListener("change", flushLocalWork);
 function queueDraft(id, snapshot, session) {
   pendingDraft = pendingDraft.catch(() => {}).then(async () => {
-    await saveKeyWorkDraft(id, user.uid, snapshot, session);
+    await saveKeyWorkDraft(id, user.uid, snapshot, session, confirmedDrafts.get(id));
     confirmedDrafts.set(id, JSON.stringify(snapshot));
     if (activeLoad?.id === id && JSON.stringify(work) === JSON.stringify(snapshot)) setMessage("#work-status", "הטיוטה נשמרה בשרת.");
     try {
@@ -49,6 +60,7 @@ function queueDraft(id, snapshot, session) {
   return pendingDraft;
 }
 function flushDraft(lock, id) {
+  flushLocalWork();
   if (draftTimer !== null && lock?.held && work && id) {
     clearTimeout(draftTimer); draftTimer = null;
     return queueDraft(id, structuredClone(work), lock.session);
@@ -70,11 +82,16 @@ const saveDraft = () => {
 };
 const saveWork = () => {
   if (activeLoad && activeLoad.status === "open" && editLock?.held && lockReady) {
-    try { localStorage.setItem(workStorageKey(activeLoad.id), JSON.stringify({ state: work, base: confirmedDrafts.get(activeLoad.id) ?? JSON.stringify(activeLoad.workDraft || null) })); setMessage("#work-status", "נשמר במכשיר · ממתין לסנכרון"); }
-    catch { setMessage("#work-status", "שמירת הטיוטה במכשיר נכשלה. השאר את הטופס פתוח ונסה לפנות מקום באחסון.", true); }
-    clearTimeout(draftTimer);
-    const id = activeLoad.id, snapshot = structuredClone(work), session = editLock.session;
-    draftTimer = setTimeout(() => { draftTimer = null; void queueDraft(id, snapshot, session); }, 550);
+    pendingLocalWork = { id: activeLoad.id, snapshot: structuredClone(work), base: confirmedDrafts.get(activeLoad.id) ?? JSON.stringify(activeLoad.workDraft || null) };
+    clearTimeout(localWorkTimer);
+    localWorkTimer = setTimeout(flushLocalWork, 700);
+    if (draftTimer === null) {
+      const id = activeLoad.id, session = editLock.session;
+      draftTimer = setTimeout(() => {
+        draftTimer = null; flushLocalWork();
+        if (activeLoad?.id === id && editLock?.session === session) void queueDraft(id, structuredClone(work), session);
+      }, 30000);
+    }
   }
 };
 if (manager && embedded) document.addEventListener("ezeizo:reset-key-draft", () => {
@@ -320,17 +337,23 @@ function renderPending() {
 function defaultWork(load) {
   return { actions: [true, ...Array(KEY_TASKS.length - 1).fill(false)], aircraft: load.rows.map((row) => ({ aircraft: row.aircraft, blueDone: false, shachDone: false, technicianNote: "" })), intakeChoice: "", preflightSaved: false, safetyTechnicianSignature: "", toolsEnabled: false, takenEnabled: false, rejectedEnabled: false, entryEnabled: false, interimEnabled: false, finalEnabled: false, tools: [], taken: [], rejected: [] };
 }
-function readWork(load) {
+function readWork(load, allowChoice = false) {
   const saved = { ...defaultWork(load), ...(load.work || {}), ...(load.workDraft || {}) };
   if (load.intake) Object.assign(saved, { intakeChoice: load.intake.choice, toolsEnabled: load.intake.tools.length > 0, tools: load.intake.tools, entryEnabled: load.intake.tools.length > 0, takenEnabled: load.startedAt ? Boolean(saved.takenEnabled || load.intake.taken.length) : load.intake.taken.length > 0, taken: load.startedAt && saved.taken?.length ? saved.taken : load.intake.taken, entryTechnicianSignature: load.intake.entryTechnicianSignature || "", entryInspectorSignature: load.intake.entryInspectorSignature || "", entryInspectorNumber: load.intake.entryInspectorNumber || "", takenSignature: load.intake.takenSignature || "", takenFullName: load.intake.takenFullName || "", takenPersonalNumber: load.intake.takenPersonalNumber || "", takenRank: load.intake.takenRank || "" });
   if (load.startedAt) { saved.preflightSaved = true; saved.safetyTechnicianSignature = load.safetySignature; }
-  if (["closed", "cancelled"].includes(load.status)) return saved;
+  if (load.status !== "open" || !allowChoice) return saved;
   try {
     const pending = JSON.parse(localStorage.getItem(workStorageKey(load.id)) || "null");
     if (!pending?.state) return syncKeyTools(load, saved);
     if (pending.base !== JSON.stringify(load.workDraft || null)) {
       if (JSON.stringify(pending.state) !== JSON.stringify(load.workDraft || null)) {
         localStorage.setItem(workStorageKey(load.id) + ":conflict:" + Date.now(), JSON.stringify(pending));
+        if (window.confirm("נמצאה טיוטה מקומית שלא סונכרנה. אישור: שחזור הערות בלבד מהטיוטה. ביטול: הגרסה השמורה במערכת.")) {
+          const notes = new Map((pending.state.aircraft || []).map(row => [String(row.aircraft), row.technicianNote]));
+          for (const row of saved.aircraft || []) if (notes.has(String(row.aircraft))) row.technicianNote = notes.get(String(row.aircraft));
+          localStorage.setItem(workStorageKey(load.id), JSON.stringify({ state: saved, base: JSON.stringify(load.workDraft || null) }));
+          return syncKeyTools(load, saved);
+        }
         setMessage("#work-status", "נמצאה טיוטה מקומית ישנה; היא נשמרה בנפרד ולא דרסה את גרסת השרת.", true);
       }
       localStorage.removeItem(workStorageKey(load.id));
@@ -736,7 +759,10 @@ function showView() {
             if (!latest || latest.status !== "open" || !latest.teamUids.includes(user.uid)) { location.reload(); return; }
             activeLoad = latest;
             confirmedDrafts.set(id, JSON.stringify(latest.workDraft || null));
-            work = readWork(latest); lockReady = true;
+            work = readWork(latest, true); lockReady = true;
+            if (JSON.stringify(work) !== JSON.stringify(latest.workDraft || null)) {
+              try { if (localStorage.getItem(workStorageKey(id))) saveWork(); } catch {}
+            }
             renderWork();
             if (notice) notice.hidden = true;
           }).catch(error => { if (generation === verifyGeneration && editLock === lock && notice) { notice.hidden = false; notice.querySelector("strong").textContent = `בדיקת גרסת השרת נכשלה: ${error.message}`; } });
@@ -776,6 +802,7 @@ document.addEventListener("ezeizo:aircraft-catalog-updated", () => {
 });
 $("#retry-key-edit-lock")?.addEventListener("click", () => editLock?.acquire());
 window.addEventListener("pageshow", (event) => { if (event.persisted) location.reload(); });
+document.addEventListener("ezeizo:before-logout", event => { if (editLock?.held && lockedLoadId) event.detail.waitUntil(flushDraft(editLock, lockedLoadId)); });
 window.addEventListener("pagehide", () => { const oldLock = editLock; if (oldLock) void flushDraft(oldLock, lockedLoadId).catch(() => {}).finally(() => oldLock.dispose()); });
 renderCreateFields();
 attachTimeNow(embedded ? $("#view-keys") : document);
