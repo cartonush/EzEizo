@@ -314,9 +314,21 @@ with sync_playwright() as p:
                         assert page.locator(".attendance-column-filter").count()==0, "attendance popup leaked to another capture"
                         capture(page,name,errors)
                         if role=="systemAdmin" and width==1440 and route=="squadrons":
+                            before_scroll=page.evaluate("window.scrollY")
                             page.locator("#squadrons-list .issue-item button").first.click()
                             page.locator("#squadron-detail").wait_for(state="visible")
+                            assert page.locator("#squadron-detail").evaluate("el => el.matches(':modal')")
+                            assert page.evaluate("window.scrollY")==before_scroll
+                            assert "דמה 1" in page.locator("#squadron-shelters").inner_text()
+                            assert "007" in page.locator("#squadron-aircraft").inner_text()
                             capture(page,name+"-detail",errors)
+                            page.locator("#squadron-detail-close").click()
+                            page.locator("#squadrons-list .issue-item button[aria-haspopup=dialog]").nth(1).click()
+                            assert "דמה ב" in page.locator("#squadron-detail-title").inner_text()
+                            assert "אין דת״קים משויכים" in page.locator("#squadron-shelters").inner_text()
+                            capture(page,name+"-detail-secondary",errors)
+                            page.keyboard.press("Escape")
+                            page.locator("#squadron-detail").wait_for(state="hidden")
                         if role=="systemAdmin" and width==1440 and route=="shelter-assign":
                             page.locator("#shelter-assign-table button").first.click()
                             page.locator("#catalog-assignment-dialog").wait_for(state="visible")
