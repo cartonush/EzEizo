@@ -61,6 +61,19 @@ async function save(next, statusSelector) {
   finally { saving = false; }
 }
 
+function closeSquadronDetails() {
+  selectedSquadron = "";
+  const dialog = $("#squadron-detail");
+  if (dialog.open) dialog.close();
+}
+function renderSquadronDetails(id) {
+  $("#squadron-detail-title").replaceChildren(squadronBadge(id, `טייסת ${id}`));
+  const shelters = catalog.shelters.filter(item => item.squadronId === id).map(item => item.name);
+  const aircraft = catalog.aircraft.filter(item => item.squadronId === id).map(item => item.tail).sort((a, b) => a.localeCompare(b, "he", { numeric: true }));
+  $("#squadron-shelters").replaceChildren(...(shelters.length ? shelters : ["אין דת״קים משויכים"]).map(value => make("li", value)));
+  $("#squadron-aircraft").replaceChildren(...(aircraft.length ? aircraft : ["אין מטוסים משויכים"]).map(value => make("li", value)));
+}
+
 function renderSquadrons() {
   const list = $("#squadrons-list"); list.replaceChildren();
   for (const squadron of catalog.squadrons.filter(visible)) {
@@ -70,13 +83,11 @@ function renderSquadrons() {
     const aircraftCount = catalog.aircraft.filter((item) => item.squadronId === squadron.id).length;
     const view = makeAction(`פרטים · ${shelterCount} דת״קים · ${aircraftCount} מטוסים`, () => {
       selectedSquadron = squadron.id;
-      $("#squadron-detail-title").replaceChildren(squadronBadge(squadron.id, `טייסת ${squadron.id}`));
-      const shelters = catalog.shelters.filter((item) => item.squadronId === squadron.id).map((item) => item.name);
-      const aircraft = catalog.aircraft.filter((item) => item.squadronId === squadron.id).map((item) => item.tail).sort((a, b) => a.localeCompare(b, "he", { numeric: true }));
-      $("#squadron-shelters").replaceChildren(...(shelters.length ? shelters : ["אין דת״קים משויכים"]).map((value) => make("li", value)));
-      $("#squadron-aircraft").replaceChildren(...(aircraft.length ? aircraft : ["אין מטוסים משויכים"]).map((value) => make("li", value)));
-      $("#squadron-detail").hidden = false;
+      renderSquadronDetails(squadron.id);
+      const dialog = $("#squadron-detail");
+      if (!dialog.open) dialog.showModal();
     });
+    view.setAttribute("aria-haspopup", "dialog");
     const remove = makeAction(squadron.archived ? "שחזר טייסת" : "העבר לארכיון", async () => {
       if (!window.confirm(squadron.archived ? "לשחזר את הטייסת?" : `להעביר את הטייסת לארכיון? ${shelterCount} דת״קים ו־${aircraftCount} מטוסים יהפכו ללא משויכים. כל הנתונים יישמרו.`)) return;
       const next = structuredClone(catalog);
@@ -85,7 +96,7 @@ function renderSquadrons() {
       next.shelters.forEach((item) => { if (item.squadronId === squadron.id) item.squadronId = ""; });
       next.aircraft.forEach((item) => { if (item.squadronId === squadron.id) item.squadronId = ""; });
       }
-      if (await save(next, "#squadron-admin-status")) { if (selectedSquadron === squadron.id) { selectedSquadron = ""; $("#squadron-detail").hidden = true; } renderAll(); }
+      if (await save(next, "#squadron-admin-status")) { if (selectedSquadron === squadron.id) { closeSquadronDetails(); } renderAll(); }
     }, !squadron.archived);
     const actions = make("div", null, "catalog-row-actions"); actions.append(view, remove); card.append(title, actions); list.append(card);
   }
@@ -144,12 +155,20 @@ function openAssignment(type, id, label, selected) {
 
 function renderAll() {
   renderSquadrons(); renderShelters(); renderShelterAssignments(); renderAircraft();
+  if ($("#squadron-detail").open && selectedSquadron) {
+    if (catalog.squadrons.some(item => item.id === selectedSquadron && visible(item))) renderSquadronDetails(selectedSquadron);
+    else closeSquadronDetails();
+  }
 }
 
 export function initAircraftAdmin(managerUser) {
   managerUid = managerUser.uid;
   catalog = getAircraftCatalog();
-  document.querySelectorAll("[data-catalog-archive-toggle]").forEach(button => button.addEventListener("click", () => { showArchived = !showArchived; document.querySelectorAll("[data-catalog-archive-toggle]").forEach(el => { el.textContent = showArchived ? "הצג פעילים" : "הצג ארכיון"; el.setAttribute("aria-pressed", String(showArchived)); }); $("#squadron-detail").hidden = true; document.querySelectorAll("#new-squadron-form, #new-shelter-form, #new-aircraft-form").forEach(form => { form.hidden = showArchived; }); renderAll(); }));
+  const detailsDialog = $("#squadron-detail");
+  $("#squadron-detail-close").addEventListener("click", closeSquadronDetails);
+  detailsDialog.addEventListener("close", () => { if (!detailsDialog.open) selectedSquadron = ""; });
+  window.addEventListener("hashchange", () => { if (location.hash !== "#squadrons") closeSquadronDetails(); });
+  document.querySelectorAll("[data-catalog-archive-toggle]").forEach(button => button.addEventListener("click", () => { showArchived = !showArchived; document.querySelectorAll("[data-catalog-archive-toggle]").forEach(el => { el.textContent = showArchived ? "הצג פעילים" : "הצג ארכיון"; el.setAttribute("aria-pressed", String(showArchived)); }); closeSquadronDetails(); document.querySelectorAll("#new-squadron-form, #new-shelter-form, #new-aircraft-form").forEach(form => { form.hidden = showArchived; }); renderAll(); }));
   $("#new-squadron-form").addEventListener("submit", async (event) => {
     event.preventDefault(); const name = event.currentTarget.elements.name.value.trim();
     if (catalog.squadrons.some((item) => item.id.toLocaleLowerCase() === name.toLocaleLowerCase())) return showStatus("#squadron-admin-status", "הטייסת כבר קיימת. אם היא בארכיון, ניתן לשחזר אותה.", true);
