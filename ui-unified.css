@@ -7,7 +7,7 @@
   --ui-muted: #526b7e;
   --ui-border: #c8dce7;
   --ui-soft: #f3f8fb;
-  --ui-danger: #b3152b;
+  --ui-danger: #cf2035;
   --ui-radius: 10px;
   --ui-control-height: 44px;
   --ui-control-size: 14px;
@@ -53,3 +53,34 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 /* Keep the date strip on a single line aligned with the right side of the header. */
 .topbar:has(.header-date-time) { flex-wrap: wrap; }
 .topbar:has(.header-date-time) .header-date-time { flex-basis: 100%; order: 99; justify-content: flex-start; text-align: right; gap: .4em; overflow-x: auto; padding-block: 2px; }
+
+/* Keep controls consistent even when an earlier screen has its own base rules. */
+.danger-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ui-control-height); padding: 9px 14px; border: 1px solid #e8b5bd; border-radius: var(--ui-radius); font-size: var(--ui-control-size); font-weight: 700; line-height: 1.35; }
+.copy-status[data-state="error"] { overflow-wrap: anywhere; }
+@media (max-width: 620px) {
+  .topbar:has(.header-date-time) .header-date-time { min-width: 0; max-width: 100%; }
+}
+
+
+/* Destructive controls share one conspicuous, high-contrast palette.
+   Neutral dialog cancellation, navigation, filter clearing and restoration stay neutral. */
+button:is(.danger-button, .remove-row, .clear-signature, .duty-clear),
+.header-actions button.danger-button {
+  background: var(--ui-danger);
+  color: #fff;
+  border-color: var(--ui-danger);
+}
+button:is(.danger-button, .remove-row, .clear-signature, .duty-clear):not(:disabled):hover,
+.header-actions button.danger-button:not(:disabled):hover {
+  background: #ad1428;
+  border-color: #ad1428;
+  color: #fff;
+}
+button:is(.danger-button, .remove-row, .clear-signature, .duty-clear):focus-visible {
+  outline: 2px solid var(--ui-danger);
+  outline-offset: 2px;
+}
+button:is(.remove-row, .clear-signature) {
+  border-radius: 8px;
+  padding-inline: 8px;
+}

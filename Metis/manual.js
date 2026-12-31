@@ -1,4 +1,4 @@
-import { gate, revealApp, getIssue, watchToolCatalog, saveManualIssueDetails, approveManualIssue } from "../firebase-sync.js?v=1.9.36";
+import { gate, revealApp, getIssue, watchToolCatalog, saveManualIssueDetails, approveManualIssue } from "../firebase-sync.js?v=1.9.68";
 import { attachSignaturePad } from "../signature-canvas.js?v=1.9.31";
 import { attachToolPicker, catalogTool, toolNumberRecorded, updateToolCatalog } from "../tool-catalog.js?v=1.9.30";
 
@@ -205,7 +205,13 @@ if (!issue?.manualPaper) {
       validate();
       if (!signature) required("יש לחתום על בדיקת הדף.", document.querySelector("#manual-review-signature"));
       const review = collectReview();
-      await save();
+      if (dirty || !issue.manualDetails?.repair) {
+        await save();
+        if (!user.isSystemAdmin) {
+          status.textContent = "פרטי הטיפול נשמרו. נדרש בודק אחר בעל הרשאה מתאימה.";
+          return;
+        }
+      }
       phase = "חתימת המטיס וסגירת התקלה";
       status.textContent = "פרטי הטיפול נשמרו. חותם וסוגר את התקלה…";
       await approveManualIssue(issue.id, user.uid, signature, review);

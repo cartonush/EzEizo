@@ -1,4 +1,4 @@
-import { watchSystems, watchComponents, saveSystem, saveComponent, archiveSystem, archiveComponent } from "../firebase-sync.js?v=1.9.33";
+import { watchSystems, watchComponents, saveSystem, saveComponent, archiveSystem, archiveComponent } from "../firebase-sync.js?v=1.9.68";
 import { SYSTEMS, COMPONENTS_BY_SYSTEM } from "./catalog.js?v=1.9.0";
 import { VOLUMES, DEFAULT_SYSTEMS, DEFAULT_COMPONENTS, mergeCatalog, volumeLabel } from "./catalog-data.js?v=1.9.33";
 
@@ -44,7 +44,7 @@ function renderSystems() {
     const action = document.createElement("td"); action.dataset.label = "פעולות";
     const button = document.createElement("button"); button.type = "button"; button.className = "secondary-button"; button.textContent = "שמור";
     button.addEventListener("click", async () => { button.disabled = true; try { await saveSystem(item.id, name.value, code.value, volume.value); status("#system-status", `המערכת ${name.value} נשמרה.`); } catch (error) { status("#system-status", `שמירת המערכת נכשלה: ${error.message}`, true); } finally { button.disabled = false; } });
-    const remove = document.createElement("button"); remove.type = "button"; remove.className = "secondary-button"; remove.textContent = "מחק"; remove.setAttribute("aria-label", `מחק מערכת ${item.name}`);
+    const remove = document.createElement("button"); remove.type = "button"; remove.className = "secondary-button danger-button"; remove.textContent = "מחק"; remove.setAttribute("aria-label", `מחק מערכת ${item.name}`);
     remove.addEventListener("click", async () => {
       if (components().some((part) => part.systemId === item.id)) { status("#system-status", "יש למחוק קודם את המכלולים המשויכים למערכת.", true); return; }
       if (!window.confirm(`האם את/ה בטוח/ה שברצונך למחוק את המערכת ${item.name}?`)) return;
@@ -73,7 +73,7 @@ function renderComponents() {
     const action = document.createElement("td"); action.dataset.label = "פעולות";
     const button = document.createElement("button"); button.type = "button"; button.className = "secondary-button"; button.textContent = "שמור";
     button.addEventListener("click", async () => { button.disabled = true; try { await saveComponent(item.id, name.value, system.value); status("#component-status", `המכלול ${name.value} נשמר.`); } catch (error) { status("#component-status", `שמירת המכלול נכשלה: ${error.message}`, true); } finally { button.disabled = false; } });
-    const remove = document.createElement("button"); remove.type = "button"; remove.className = "secondary-button"; remove.textContent = "מחק"; remove.setAttribute("aria-label", `מחק מכלול ${item.name}`);
+    const remove = document.createElement("button"); remove.type = "button"; remove.className = "secondary-button danger-button"; remove.textContent = "מחק"; remove.setAttribute("aria-label", `מחק מכלול ${item.name}`);
     remove.addEventListener("click", async () => { if (!window.confirm(`האם את/ה בטוח/ה שברצונך למחוק את המכלול ${item.name}?`)) return;
       remove.disabled = true;
       try { await archiveComponent(item); status("#component-status", `המכלול ${item.name} נמחק מהרשימה.`); }
@@ -104,3 +104,4 @@ export function initCatalogAdmin() {
     catch (error) { status("#component-status", `הוספת מכלול נכשלה: ${error.message}`, true); } finally { button.disabled = false; }
   });
 }
+
