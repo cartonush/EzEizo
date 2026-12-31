@@ -558,7 +558,24 @@ main:has(#view-work-status:not([hidden])) { width: min(1600px, calc(100% - 48px)
 .catalog-squadron-badge { display: inline-flex; align-items: center; gap: 10px; min-width: 0; font-weight: 700; color: #173b5d; }
 .catalog-squadron-badge .squadron-emblem, .catalog-emblem-placeholder { width: 36px; height: 36px; object-fit: contain; flex-shrink: 0; }
 .catalog-emblem-placeholder { display: inline-grid; place-items: center; border: 1px solid #c8dce7; border-radius: 50%; background: #e8f2f7; font-size: 12px; color: #173b5d; }
-#squadron-detail { margin-top: 16px; }
+#squadron-detail {
+  box-sizing: border-box;
+  width: min(640px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 24px;
+  overflow-y: auto;
+  text-align: right;
+}
+.squadron-detail-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.squadron-detail-heading h2 { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.squadron-detail-heading button { flex-shrink: 0; }
+.squadron-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.squadron-detail-grid ul { margin: 0; padding-inline-start: 22px; overflow-wrap: anywhere; }
+@media (max-width: 620px) {
+  #squadron-detail { padding: 16px; }
+  .squadron-detail-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .catalog-detail-panel h4 { margin-top: 0; }
 @media (max-width: 620px) {
   .catalog-panel { padding: 10px; }
