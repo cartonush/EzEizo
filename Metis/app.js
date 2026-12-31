@@ -18,19 +18,20 @@ import { initToolAdmin } from "./tool-admin.js?v=1.9.68.4";
 import { initMagatPages, updateMagatPageData } from "./magat-pages.js?v=1.9.68";
 import { startHeaderDateTime } from "../header-datetime.js?v=1.9.64";
 import { initializeAircraftCatalog } from "./aircraft-catalog.js?v=1.1.0";
-import { initAircraftAdmin } from "./aircraft-admin.js?v=1.1.2";
+import { initAircraftAdmin } from "./aircraft-admin.js?v=1.1.3";
 
 const managerUser = await gate("operations");
 const fullManager = managerUser.isFullManager;
 installErrorJournal(managerUser, "operations");
-document.querySelectorAll('[href="#audit"], [href="#error-log"]').forEach(node => { node.hidden = !managerUser.isSystemAdmin; });
+document.querySelectorAll('[href="#audit"]').forEach(node => { node.hidden = !fullManager; });
+document.querySelectorAll('[href="#error-log"]').forEach(node => { node.hidden = !managerUser.isSystemAdmin; });
 await initializeAircraftCatalog({ seedIfMissing: fullManager, managerUid: managerUser.uid, onError: (error) => {
   console.error("טעינת קטלוג הטייסות והמטוסים נכשלה", error);
   const status = document.querySelector("#aircraft-admin-status");
   if (status) { status.textContent = error.code === "permission-denied" ? "כדי לנהל טייסות ומטוסים, יש לפרסם את כללי Firestore המעודכנים." : `טעינת הנתונים נכשלה: ${error.message}`; status.dataset.state = "error"; }
 } });
 document.querySelectorAll("[data-full-manager]").forEach((element) => { element.hidden = !fullManager; });
-if (!fullManager) document.querySelectorAll('[data-manager-view="management"], [data-manager-view="print-files"], [data-manager-view="tool-admin"], [data-manager-view="users"], [data-manager-view="systems"], [data-manager-view="components"], [data-manager-view="reports"], [data-manager-view="aircraft-constants"], [data-manager-view="aircraft-admin"], [data-manager-view="squadrons"], [data-manager-view="shelters"], [data-manager-view="shelter-assign"], [data-manager-view="aircraft"]').forEach((view) => { view.inert = true; });
+if (!fullManager) document.querySelectorAll('[data-manager-view="management"], [data-manager-view="print-files"], [data-manager-view="tool-admin"], [data-manager-view="users"], [data-manager-view="systems"], [data-manager-view="components"], [data-manager-view="reports"], [data-manager-view="aircraft-constants"], [data-manager-view="aircraft-admin"], [data-manager-view="squadrons"], [data-manager-view="shelters"], [data-manager-view="aircraft"]').forEach((view) => { view.inert = true; });
 if (fullManager) initToolAdmin(managerUser);
 if (fullManager) initAircraftAdmin(managerUser);
 initCatalogAdmin();
@@ -639,10 +640,11 @@ const journalToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Je
 const journalPicker = document.querySelector("#audit-date");
 journalPicker.value = journalToday();
 journalPicker.max = journalToday();
-journalPicker.addEventListener("change", () => { unsubscribeAudit?.(); unsubscribeAudit = null; setAuditOpen(location.hash === "#audit", document.querySelector("#audit-kind").value); });
-document.querySelector("#audit-kind").addEventListener("change", () => { unsubscribeAudit?.(); unsubscribeAudit = null; setAuditOpen(location.hash === "#audit", document.querySelector("#audit-kind").value); });
+const currentJournalKind = () => location.hash === "#error-log" ? "errors" : "activity";
+const journalRouteOpen = () => ["#audit", "#error-log"].includes(location.hash);
+journalPicker.addEventListener("change", () => { unsubscribeAudit?.(); unsubscribeAudit = null; setAuditOpen(journalRouteOpen(), currentJournalKind()); });
 document.querySelector("#audit-export").addEventListener("click", () => {
-  if (!managerUser.isSystemAdmin || !journalLines.length) return;
+  if (!fullManager || (journalKind === "errors" && !managerUser.isSystemAdmin) || !journalLines.length) return;
   const url = URL.createObjectURL(new Blob([journalLines.join("\n")], { type: "text/plain;charset=utf-8" }));
   const link = document.createElement("a"); link.href = url; link.download = `${journalKind}-${journalDate}.txt`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
@@ -650,18 +652,31 @@ setInterval(() => {
   const today = journalToday();
   if (journalPicker.max !== today) {
     const wasToday = journalPicker.value === journalPicker.max; journalPicker.max = today;
-    if (wasToday) { journalPicker.value = today; unsubscribeAudit?.(); unsubscribeAudit = null; setAuditOpen(location.hash === "#audit"); }
+    if (wasToday) { journalPicker.value = today; unsubscribeAudit?.(); unsubscribeAudit = null; setAuditOpen(journalRouteOpen(), currentJournalKind()); }
   }
 }, 60000);
 
-function setAuditOpen(open, kind = document.querySelector("#audit-kind").value) {
-  if (!open) { unsubscribeAudit?.(); unsubscribeAudit = null; return; }
-  if (unsubscribeAudit || !managerUser.isSystemAdmin) return;
+function setAuditOpen(open, kind = currentJournalKind()) {
+  if (!open || !fullManager || (kind === "errors" && !managerUser.isSystemAdmin)) {
+    unsubscribeAudit?.(); unsubscribeAudit = null; journalLines = [];
+    document.querySelector("#audit-rows").replaceChildren();
+    return;
+  }
+  if (unsubscribeAudit && journalKind === kind) return;
+  unsubscribeAudit?.(); unsubscribeAudit = null;
+  const isErrors = kind === "errors";
+  document.querySelector("#audit-title").textContent = isErrors ? "יומן שגיאות" : "יומן פעילות";
+  document.querySelector("#audit-action-heading").textContent = isErrors ? "סוג שגיאה" : "סוג פעולה";
+  document.querySelector("#audit-record-heading").textContent = isErrors ? "אזור באפליקציה" : "רשומה";
+  document.querySelector("#audit-fields-heading").textContent = isErrors ? "תיאור" : "שדות שהשתנו";
   journalDate = journalPicker.value || journalToday(); journalKind = kind; journalLines = [];
   const status = document.querySelector("#audit-status");
   const rows = document.querySelector("#audit-rows");
-  status.textContent = "טוען פעולות…"; delete status.dataset.state;
+  rows.replaceChildren();
+  status.textContent = isErrors ? "טוען שגיאות…" : "טוען פעולות…"; delete status.dataset.state;
+  const activeDate = journalDate;
   const onEvents = events => {
+    if (!journalRouteOpen() || currentJournalKind() !== kind || journalDate !== activeDate) return;
     events = [...events].sort((a,b) => String(b.at).localeCompare(String(a.at)));
     journalLines = [];
     rows.replaceChildren();
@@ -671,7 +686,9 @@ function setAuditOpen(open, kind = document.querySelector("#audit-kind").value) 
       const uid = event.actorId || event.uid;
       const name = directoryAccounts.find(person => person.uid === uid)?.name || uid || event.actorType || "לא ידוע";
       const date = new Date(event.at);
-      const values = [Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("he-IL", { timeZone: "Asia/Jerusalem" }), name, actions[event.action] || event.action || event.kind, event.screen || (event.collection + " / " + event.recordId), (event.fields || []).join(", ")];
+      const errorNames = { runtime: "שגיאת ריצה", promise: "פעולה שלא הושלמה", connection: "שגיאת חיבור" };
+      const screens = { operations: "מסך ניהול", technician: "מסך טכנאי", keys: "מפתחות", review: "בדיקה וסגירה" };
+      const values = [Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("he-IL", { timeZone: "Asia/Jerusalem" }), name, isErrors ? (errorNames[event.kind] || "שגיאה") : (actions[event.action] || event.action || "פעולה"), isErrors ? (screens[event.screen] || event.screen || "—") : (event.collection + " / " + event.recordId), isErrors ? "אירוע טכני מתועד" : (event.fields || []).join(", ")];
       journalLines.push(values.join(" | "));
       for (const value of values) {
         const td = document.createElement("td"); td.textContent = value; tr.append(td);
@@ -680,30 +697,31 @@ function setAuditOpen(open, kind = document.querySelector("#audit-kind").value) 
     }
     status.textContent = events.length ? `${events.length} רשומות (עד 200 בכל טעינה)` : "אין רשומות מתועדות בתאריך זה.";
   };
-  const onError = error => { status.textContent = `טעינת היומן נכשלה: ${error.message}`; status.dataset.state = "error"; };
+  const onError = error => { if (!journalRouteOpen() || currentJournalKind() !== kind || journalDate !== activeDate) return; status.textContent = `טעינת היומן נכשלה: ${error.message}`; status.dataset.state = "error"; };
   unsubscribeAudit = kind === "errors" ? watchErrorEvents(journalDate, onEvents, onError) : watchRecentAuditEvents(onEvents, onError, journalDate);
 }
 function showManagerView() {
   const requested = window.location.hash.slice(1);
-  if (["audit", "error-log"].includes(requested) && !managerUser.isSystemAdmin) { location.replace("#home"); return; }
-  if (!fullManager && ["management", "print-files", "tool-admin", "technicians", "users", "systems", "components", "reports", "aircraft-constants", "audit", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft"].includes(requested)) { location.replace("#home"); return; }
-  const selected = requested === "keys" || requested.startsWith("keys/") ? "keys" : requested === "closed" || requested === "in-progress" ? "open" : requested === "technicians" ? "users" : ["home", "catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "management", "print-files", "tool-admin", "reports", "aircraft-constants", "audit", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft", "new", "open", "pending", "history", "users", "systems", "components"].includes(requested) ? requested : "home";
+  if (requested === "error-log" && !managerUser.isSystemAdmin) { location.replace("#home"); return; }
+  if (requested === "shelter-assign" && fullManager) { location.replace("#shelters"); return; }
+  if (!fullManager && ["management", "print-files", "tool-admin", "technicians", "users", "systems", "components", "reports", "aircraft-constants", "audit", "error-log", "aircraft-admin", "squadrons", "shelters", "aircraft"].includes(requested)) { location.replace("#home"); return; }
+  const selected = requested === "keys" || requested.startsWith("keys/") ? "keys" : requested === "closed" || requested === "in-progress" ? "open" : requested === "technicians" ? "users" : ["home", "catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "management", "print-files", "tool-admin", "reports", "aircraft-constants", "audit", "error-log", "aircraft-admin", "squadrons", "shelters", "aircraft", "new", "open", "pending", "history", "users", "systems", "components"].includes(requested) ? requested : "home";
   if (requested === "closed") document.querySelector("#fault-mode").value = "closed";
   if (selected === "open" && requested !== "closed" && (previousIssueRoute !== requested || previousManagerView !== "open")) document.querySelector("#fault-mode").value = "open-all";
   if (selected === "open") previousIssueRoute = requested;
   previousManagerView = selected;
-  setAuditOpen(selected === "audit");
+  setAuditOpen(selected === "audit" || selected === "error-log", currentJournalKind());
   document.querySelector("#closed-review-filters").hidden = !["closed"].includes(document.querySelector("#fault-mode").value);
-  document.querySelector("#manager-back").hidden = !["catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "users", "systems", "components", "reports", "aircraft-constants", "print-files", "tool-admin", "audit", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft"].includes(selected);
+  document.querySelector("#manager-back").hidden = !["catalog", "attendance", "duties", "work-status", "permit-tracking", "magat-reports", "users", "systems", "components", "reports", "aircraft-constants", "print-files", "tool-admin", "audit", "error-log", "aircraft-admin", "squadrons", "shelters", "aircraft"].includes(selected);
   document.querySelectorAll("[data-open-stage]").forEach((link) => { if (link.dataset.openStage === (requested === "in-progress" ? "progress" : "start")) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current"); });
   document.querySelector("#issued-title").textContent = requested === "in-progress" ? "תקלות בתהליך" : "כל התקלות";
   document.querySelector("#reset-draft").hidden = requested !== "new" && requested !== "keys/create";
   if (selected !== "keys") document.querySelector("#key-back-link").hidden = true;
   document.querySelector("#keys-home-back-link").hidden = selected !== "keys";
   document.querySelector("#fault-nav").hidden = !["new", "open", "pending", "history"].includes(selected);
-  document.querySelectorAll("[data-manager-view]").forEach((view) => { view.hidden = view.dataset.managerView !== (selected === "pending" ? "closed" : selected); });
+  document.querySelectorAll("[data-manager-view]").forEach((view) => { view.hidden = view.dataset.managerView !== (selected === "pending" ? "closed" : selected === "error-log" ? "audit" : selected); });
   document.querySelectorAll("[data-view-link]").forEach((link) => {
-    const nav = ["new", "open", "pending", "history"].includes(selected) ? "faults" : ["users", "systems", "components", "reports", "aircraft-constants", "print-files", "tool-admin", "audit", "aircraft-admin", "squadrons", "shelters", "shelter-assign", "aircraft"].includes(selected) ? "management" : selected;
+    const nav = ["new", "open", "pending", "history"].includes(selected) ? "faults" : ["users", "systems", "components", "reports", "aircraft-constants", "print-files", "tool-admin", "audit", "error-log", "aircraft-admin", "squadrons", "shelters", "aircraft"].includes(selected) ? "management" : selected;
     if (link.dataset.viewLink === nav) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
