@@ -690,8 +690,9 @@ function setAuditOpen(open, kind = currentJournalKind()) {
       const screens = { operations: "מסך ניהול", technician: "מסך טכנאי", keys: "מפתחות", review: "בדיקה וסגירה" };
       const values = [Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("he-IL", { timeZone: "Asia/Jerusalem" }), name, isErrors ? (errorNames[event.kind] || "שגיאה") : (actions[event.action] || event.action || "פעולה"), isErrors ? (screens[event.screen] || event.screen || "—") : (event.collection + " / " + event.recordId), isErrors ? "אירוע טכני מתועד" : (event.fields || []).join(", ")];
       journalLines.push(values.join(" | "));
-      for (const value of values) {
-        const td = document.createElement("td"); td.textContent = value; tr.append(td);
+      const headings = ["תאריך ושעה", "משתמש", isErrors ? "סוג שגיאה" : "סוג פעולה", isErrors ? "אזור באפליקציה" : "רשומה", isErrors ? "תיאור" : "שדות שהשתנו"];
+      for (const [index, value] of values.entries()) {
+        const td = document.createElement("td"); td.textContent = value; td.dataset.label = headings[index]; tr.append(td);
       }
       rows.append(tr);
     }
