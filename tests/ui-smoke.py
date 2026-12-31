@@ -39,8 +39,8 @@ def fake_source(role, danger_fixtures=False):
         "acquireEditLock":"async (kind,id,form,user,session) => { if(window.__lease && window.__lease !== session) return {held:false,ownerName:'test',ownerUid:user.uid,session:window.__lease}; window.__lease=session; return {held:true}; }",
         "releaseEditLock":"async (kind,id,session) => {if(window.__lease===session) window.__lease=null;}",
         "releaseMyEditLock":"async () => {window.__lease=null;}",
-        "watchRecentAuditEvents":"(callback) => {queueMicrotask(()=>callback([])); return ()=>{};}",
-        "watchErrorEvents":"(day, callback) => {queueMicrotask(()=>callback([])); return ()=>{};}",
+        "watchRecentAuditEvents":"(callback) => {queueMicrotask(()=>callback([{at:new Date().toISOString(),actorId:'synthetic-1',action:'update',collection:'demo',recordId:'demo-01',fields:['status']} ])); return ()=>{};}",
+        "watchErrorEvents":"(day, callback) => {queueMicrotask(()=>callback([{at:new Date().toISOString(),uid:'test-user',screen:'operations',kind:'runtime'}])); return ()=>{};}",
     }
     return "\n".join(f"export const {name} = {custom.get(name, '(callback) => { if(typeof callback===\'function\') queueMicrotask(()=>callback([])); return ()=>{}; }' if name.startswith('watch') else 'async () => []')};" for name in exports)
 
@@ -102,9 +102,12 @@ with sync_playwright() as p:
             if role in ("systemAdmin","manager"):
                 page.locator("#audit-date").wait_for(state="visible",timeout=3000)
                 assert page.locator("#audit-title").inner_text()=="יומן פעילות"
+                page.locator("#audit-rows tr").first.wait_for(state="visible")
+                assert "עדכון" in page.locator("#audit-rows").inner_text()
                 page.evaluate("location.hash='error-log'")
                 if role=="systemAdmin":
                     page.wait_for_function("document.querySelector('#audit-title').textContent==='יומן שגיאות'")
+                    page.wait_for_function("document.querySelector('#audit-rows').textContent.includes('שגיאת ריצה')")
                 else:
                     page.wait_for_function("location.hash==='#home'")
             else:
