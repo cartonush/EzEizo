@@ -1,4 +1,4 @@
-const CACHE_NAME = "ezeizo-metis-v1.9.68-squadron-dialog5";
+const CACHE_NAME = "ezeizo-metis-v1.9.68-catalog-journal6";
 const ASSETS = ["./", "./index.html", "./closed.html", "./printable-fault-form.pdf", "./manifest.webmanifest", "./icon.svg", "./apple-touch-icon.png", "./styles.css?v=1.9.36", "./app.js?v=1.9.36", "./catalog-admin.js?v=1.9.33", "./catalog-data.js?v=1.9.33", "./catalog-view.js?v=1.9.33", "./attendance.js?v=1.9.18", "./duties.js?v=1.9.23", "../edit-lock.js?v=1.9.23", "./management-pages.js?v=1.9.26", "./report-pdf.js?v=1.7.6", "./form-pdf.js?v=1.9.26", "./zip.js?v=1.7.6", "./catalog.js?v=1.9.0", "./assignee-selection.js?v=1.7.6", "../styles.css?v=1.9.31", "../app.js?v=1.9.36", "../mechanic-validation.js?v=1.9.23", "../sheet-data.js?v=1.7.6", "../firebase-sync.js?v=1.9.24", "../signature-canvas.js?v=1.9.31", "../time-now.js?v=1.7.6", "../lifecycle.js?v=1.9.23", "../keys/app.js?v=1.9.33", "../keys/data.js?v=1.9.26", "../keys/styles.css?v=1.9.18"];
 ASSETS.push("./fault-taxonomy.js?v=1.8.0", "./work-status.js?v=1.9.23", "./manual.html", "./manual.js?v=1.9.36", "./tool-admin.js?v=1.9.33", "./printable-tools-form.pdf", "../tool-catalog.js?v=1.9.30");
 ASSETS.push("../mechanic/tool-intake-popup.js?v=1.9.31");
@@ -60,4 +60,4 @@ ASSETS.push("./styles.css?v=1.9.68.3", "./app.js?v=1.9.68.3", "./aircraft-admin.
 
 
 ASSETS.push("../ui-unified.css?v=1.0.4", "../keys/app.js?v=1.9.68.4", "./app.js?v=1.9.68.4", "./catalog-admin.js?v=1.9.68.4", "./tool-admin.js?v=1.9.68.4");
-ASSETS.push("./styles.css?v=1.9.68.5", "./app.js?v=1.9.68.5", "./aircraft-admin.js?v=1.1.2");
+ASSETS.push("./styles.css?v=1.9.68.6", "./app.js?v=1.9.68.6", "./aircraft-admin.js?v=1.1.3");
