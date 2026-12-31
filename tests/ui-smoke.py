@@ -99,8 +99,14 @@ with sync_playwright() as p:
                 page.wait_for_timeout(350)
                 assert page.locator('#view-management a[href="#aircraft-admin"]').is_visible()
             page.evaluate("location.hash='audit'")
-            if role=="systemAdmin":
+            if role in ("systemAdmin","manager"):
                 page.locator("#audit-date").wait_for(state="visible",timeout=3000)
+                assert page.locator("#audit-title").inner_text()=="יומן פעילות"
+                page.evaluate("location.hash='error-log'")
+                if role=="systemAdmin":
+                    page.wait_for_function("document.querySelector('#audit-title').textContent==='יומן שגיאות'")
+                else:
+                    page.wait_for_function("location.hash==='#home'")
             else:
                 page.wait_for_function("location.hash==='#home'")
             assert not errors,errors
@@ -200,7 +206,7 @@ with sync_playwright() as p:
                 buttons=page.locator("#"+route+"-table tr").first.locator("button")
                 a,b=[buttons.nth(i).bounding_box() for i in (0,1)]
                 assert abs(a["width"]-b["width"])<1 and abs(a["height"]-b["height"])<1,(route,a,b)
-            for route in ("squadrons","shelters","shelter-assign","aircraft"):
+            for route in ("squadrons","shelters","aircraft"):
                 go(route)
                 head=page.locator("#view-"+route+" .section-heading h2").bounding_box()
                 back=page.locator("#view-"+route+" .catalog-back").bounding_box()
@@ -299,7 +305,7 @@ with sync_playwright() as p:
                 page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
             visual_results.append({"screen":label,**metrics,"segments":segments,"pageErrors":list(errors)})
             print("VISUAL",label,"overflow",metrics["overflow"],"outside",len(metrics["outside"]),"errors",len(errors),flush=True)
-        routes=["home","attendance","duties","catalog","work-status","permit-tracking","magat-reports","management","audit","tool-admin","print-files","keys","reports","aircraft-constants","new","open","pending","history","users","systems","components","aircraft-admin","squadrons","shelters","shelter-assign","aircraft"]
+        routes=["home","attendance","duties","catalog","work-status","permit-tracking","magat-reports","management","audit","error-log","tool-admin","print-files","keys","reports","aircraft-constants","new","open","pending","history","users","systems","components","aircraft-admin","squadrons","shelters","aircraft"]
         def visual_manager(role,width,views):
             ctx,page,errors=open_page(role,"/Metis/",width)
             try:
@@ -308,7 +314,7 @@ with sync_playwright() as p:
                     name=f"{role}-{width}-{route}"
                     try:
                         page.evaluate("(route) => location.hash=route",route)
-                        view="closed" if route=="pending" else route
+                        view="closed" if route=="pending" else "audit" if route=="error-log" else route
                         page.locator(f"#view-{view}").wait_for(state="visible",timeout=3000)
                         page.evaluate("window.scrollTo(0,0)")
                         assert page.locator(".attendance-column-filter").count()==0, "attendance popup leaked to another capture"
@@ -329,10 +335,14 @@ with sync_playwright() as p:
                             capture(page,name+"-detail-secondary",errors)
                             page.keyboard.press("Escape")
                             page.locator("#squadron-detail").wait_for(state="hidden")
-                        if role=="systemAdmin" and width==1440 and route=="shelter-assign":
-                            page.locator("#shelter-assign-table button").first.click()
+                        if role=="systemAdmin" and width==1440 and route=="shelters":
+                            page.locator("#shelters-table tr").first.locator("button").first.click()
                             page.locator("#catalog-assignment-dialog").wait_for(state="visible")
-                            capture(page,name+"-dialog",errors)
+                            capture(page,name+"-transfer-dialog",errors)
+                            page.locator("#catalog-assignment-cancel").click()
+                            page.locator("#shelters-table tr").nth(1).locator("button").first.click()
+                            page.locator("#catalog-assignment-dialog").wait_for(state="visible")
+                            capture(page,name+"-assign-dialog",errors)
                             page.locator("#catalog-assignment-cancel").click()
                         if route=="attendance":
                             name_metrics=page.evaluate("""() => {
@@ -357,7 +367,7 @@ with sync_playwright() as p:
         case("visual admin desktop",lambda:visual_manager("systemAdmin",1440,routes))
         case("visual admin desktop 1280 attendance",lambda:visual_manager("systemAdmin",1280,["attendance"]))
         case("visual admin desktop 1920 attendance",lambda:visual_manager("systemAdmin",1920,["attendance"]))
-        case("visual manager desktop",lambda:visual_manager("manager",1440,routes[:8]))
+        case("visual manager desktop",lambda:visual_manager("manager",1440,["management","audit"]))
         case("visual magat desktop",lambda:visual_manager("magat",1440,routes[:7]))
         case("visual admin mobile",lambda:visual_manager("systemAdmin",390,routes))
         case("visual magat tablet",lambda:visual_manager("magat",768,routes[:7]))
