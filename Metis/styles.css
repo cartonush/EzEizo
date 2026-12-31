@@ -609,3 +609,11 @@ main:has(#view-work-status:not([hidden])) { width: min(1600px, calc(100% - 48px)
   #shelters-table .catalog-squadron-badge .squadron-emblem,
   #shelters-table .catalog-emblem-placeholder { width: 42px; height: 42px; }
 }
+/* Fixed journal columns remain readable even when the table is empty. */
+@media (min-width: 621px) {
+  #view-audit .directory-table { table-layout: fixed; }
+  #view-audit .directory-table th { width: 20%; font-size: 14px; line-height: 1.5; padding: 12px 10px; background: #eff7fb; white-space: normal; }
+}
+#view-audit .directory-table td { font-size: 14px; overflow-wrap: anywhere; }
+#view-audit #audit-date { text-align: center; font-size: 16px; min-height: 44px; }
+#view-audit #audit-date::-webkit-datetime-edit { text-align: center; flex: 1; }
