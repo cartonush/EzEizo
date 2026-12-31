@@ -18,7 +18,7 @@ import { initToolAdmin } from "./tool-admin.js?v=1.9.68.4";
 import { initMagatPages, updateMagatPageData } from "./magat-pages.js?v=1.9.68";
 import { startHeaderDateTime } from "../header-datetime.js?v=1.9.64";
 import { initializeAircraftCatalog } from "./aircraft-catalog.js?v=1.1.0";
-import { initAircraftAdmin } from "./aircraft-admin.js?v=1.1.1";
+import { initAircraftAdmin } from "./aircraft-admin.js?v=1.1.2";
 
 const managerUser = await gate("operations");
 const fullManager = managerUser.isFullManager;
