@@ -25,7 +25,7 @@ for path in pages:
         ref=(path.parent/unquote(url.path)).resolve()
         if not ref.exists(): failures.append((path.relative_to(ROOT),'missing asset',asset))
     if path.name=='index.html' and path.parent.name=='Metis':
-        for key in ('audit-date','audit-kind','audit-export','audit-rows','audit-status'):
+        for key in ('audit-date','audit-title','audit-export','audit-rows','audit-status','audit-action-heading','audit-record-heading','audit-fields-heading','squadron-detail','squadron-detail-close'):
             if key not in parser.ids: failures.append((path.relative_to(ROOT),'missing journal element',key))
 print(f'Checked {len(pages)} HTML files; {len(failures)} findings')
 for f in failures: print(*f)
