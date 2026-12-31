@@ -32,7 +32,7 @@ function squadronBadge(id, label = squadronLabel(id)) {
 function squadronCell(id, label = "טייסת משויכת") {
   const cell = make("td");
   cell.dataset.label = label;
-  cell.append(squadronBadge(id));
+  cell.append(squadronBadge(id, id ? `טייסת ${squadronLabel(id)}` : "ללא שיוך"));
   return cell;
 }
 function labeledCell(value, label) {
@@ -107,22 +107,14 @@ function renderShelters() {
   const body = $("#shelters-table"); body.replaceChildren();
   for (const shelter of catalog.shelters.filter(visible).sort((a, b) => a.name.localeCompare(b.name, "he"))) {
     const row = document.createElement("tr"); row.append(labeledCell(shelter.name, "דת״ק"), squadronCell(shelter.squadronId));
+    row.querySelector(".catalog-squadron-badge")?.classList.add("shelter-squadron-badge");
     const [actionCellNode, actions] = actionCell();
-    if (!shelter.archived) actions.append(makeAction("העבר / שייך", () => openAssignment("shelter", shelter.id, shelter.name, shelter.squadronId)));
+    if (!shelter.archived) actions.append(makeAction(shelter.squadronId ? "העבר לטייסת אחרת" : "שייך לטייסת", () => openAssignment("shelter", shelter.id, shelter.name, shelter.squadronId)));
     actions.append(makeAction(shelter.archived ? "שחזר דת״ק" : "העבר לארכיון", async () => {
       if (!window.confirm(shelter.archived ? "לשחזר את הדת״ק ללא שיוך?" : "להעביר את הדת״ק לארכיון? הנתונים יישמרו.")) return;
       const next = structuredClone(catalog); const item = next.shelters.find(item => item.id === shelter.id); item.archived = !shelter.archived; item.squadronId = "";
       if (await save(next, "#shelter-admin-status")) renderAll();
     }, !shelter.archived));
-    row.append(actionCellNode); body.append(row);
-  }
-}
-
-function renderShelterAssignments() {
-  const body = $("#shelter-assign-table"); body.replaceChildren();
-  for (const shelter of catalog.shelters.filter(item => !item.archived).sort((a, b) => a.name.localeCompare(b.name, "he"))) {
-    const row = document.createElement("tr"); row.append(labeledCell(shelter.name, "דת״ק"), squadronCell(shelter.squadronId, "טייסת נוכחית"));
-    const [actionCellNode, action] = actionCell(); action.append(makeAction(shelter.squadronId ? "העבר לטייסת אחרת" : "שייך לטייסת", () => openAssignment("shelter", shelter.id, shelter.name, shelter.squadronId)));
     row.append(actionCellNode); body.append(row);
   }
 }
@@ -154,7 +146,7 @@ function openAssignment(type, id, label, selected) {
 }
 
 function renderAll() {
-  renderSquadrons(); renderShelters(); renderShelterAssignments(); renderAircraft();
+  renderSquadrons(); renderShelters(); renderAircraft();
   if ($("#squadron-detail").open && selectedSquadron) {
     if (catalog.squadrons.some(item => item.id === selectedSquadron && visible(item))) renderSquadronDetails(selectedSquadron);
     else closeSquadronDetails();
