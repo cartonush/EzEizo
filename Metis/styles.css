@@ -617,3 +617,19 @@ main:has(#view-work-status:not([hidden])) { width: min(1600px, calc(100% - 48px)
 #view-audit .directory-table td { font-size: 14px; overflow-wrap: anywhere; }
 #view-audit #audit-date { text-align: center; font-size: 16px; min-height: 44px; }
 #view-audit #audit-date::-webkit-datetime-edit { text-align: center; flex: 1; }
+
+/* Components: browse by system or search the entire catalog. */
+.component-search-bar { display: flex; align-items: end; gap: 12px; margin-bottom: 18px; }
+.component-search-bar .input-field { flex: 1; min-width: 0; }
+.component-search-bar input { width: 100%; min-height: 44px; }
+.component-search-bar button { min-height: 44px; flex-shrink: 0; }
+#component-systems, #component-results { margin-top: 20px; }
+.component-system-card { width: 100%; text-align: right; cursor: pointer; font: inherit; }
+.component-system-card:hover, .component-system-card:focus-visible { border-color: #176b96; background: #eff7fb; }
+.component-results-heading { align-items: center; flex-wrap: wrap; gap: 12px; }
+.component-results-heading h3, #component-systems h3 { margin: 0 0 12px; }
+.component-results-heading p { margin: 0; }
+.component-results-heading button { margin-inline-start: auto; }
+@media(max-width: 620px) {
+  .component-search-bar { align-items: stretch; flex-direction: column; }
+}
